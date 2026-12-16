@@ -3,6 +3,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { useAuthStore } from '../../../store/authStore';
 import { useChatStore } from '../../../store/chatStore';
 import { useWebRTC } from '../../call/hooks/useWebRTC';
+import { formatCallDuration } from '../../call/formatCallDuration';
 import { getMessagesApi, reactMessageApi, editMessageApi, deleteMessageApi } from '../api';
 import { UserAvatar } from '../../../components/shared/UserAvatar';
 import { ConfirmModal } from '../../../components/shared/ConfirmModal';
@@ -18,6 +19,7 @@ import {
   Trash2,
   X,
   Ban,
+  Phone,
   PhoneOff,
   Video,
   Check as CheckIcon,
@@ -31,13 +33,6 @@ interface MessageListProps {
 }
 
 const EMOJI_LIST = ['❤️', '👍', '😂', '😮', '😢', '🙏'];
-
-const formatCallDurationText = (seconds?: number) => {
-  if (!seconds || seconds <= 0) return '00:00';
-  const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
-  return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-};
 
 export const MessageList = ({ conversationId, recentlySeen }: MessageListProps) => {
   const { user, sessionVersion } = useAuthStore();
@@ -224,6 +219,9 @@ export const MessageList = ({ conversationId, recentlySeen }: MessageListProps) 
               typeof msg.sender === 'object' && msg.sender !== null
                 ? msg.sender._id
                 : msg.sender;
+            const callType = msg.callType === 'audio' ? 'audio' : 'video';
+            const callName = callType === 'audio' ? 'thoại' : 'video';
+            const CallIcon = callType === 'audio' ? Phone : Video;
             const isSender = senderId === user?._id;
             const senderFullName =
               typeof msg.sender === 'object' && msg.sender !== null
@@ -403,18 +401,18 @@ export const MessageList = ({ conversationId, recentlySeen }: MessageListProps) 
                               msg.callStatus === 'busy' ? (
                                 <PhoneOff className="w-4 h-4" />
                               ) : (
-                                <Video className="w-4 h-4" />
+                                <CallIcon className="w-4 h-4" />
                               )}
                             </div>
 
                             {/* Info & Timestamp */}
                             <div className="min-w-0 flex-1">
                               <h4 className="font-bold text-xs sm:text-sm leading-tight text-foreground truncate">
-                                {msg.callStatus === 'missed' && 'Đã nhỡ cuộc gọi video'}
-                                {msg.callStatus === 'declined' && 'Cuộc gọi video bị từ chối'}
-                                {msg.callStatus === 'busy' && 'Cuộc gọi video bị bận'}
+                                {msg.callStatus === 'missed' && `Đã nhỡ cuộc gọi ${callName}`}
+                                {msg.callStatus === 'declined' && `Cuộc gọi ${callName} bị từ chối`}
+                                {msg.callStatus === 'busy' && `Cuộc gọi ${callName} bị bận`}
                                 {msg.callStatus === 'completed' &&
-                                  `Cuộc gọi video (${formatCallDurationText(msg.callDuration)})`}
+                                  `Cuộc gọi ${callName} (${formatCallDuration(msg.callDuration)})`}
                               </h4>
                               <span className="text-[11px] text-muted-foreground mt-0.5 block font-medium">
                                 {formatTimeSafely(msg.createdAt)}
@@ -432,12 +430,12 @@ export const MessageList = ({ conversationId, recentlySeen }: MessageListProps) 
                                   fullName: friend.fullName,
                                   avatar: friend.avatar,
                                   username: friend.username,
-                                });
+                                }, callType);
                               }
                             }}
                             className="w-full py-2 px-3 rounded-xl bg-muted/80 hover:bg-muted font-semibold text-xs text-foreground transition-colors flex items-center justify-center gap-2 border border-border/60 shadow-xs"
                           >
-                            <Video className="w-3.5 h-3.5 text-primary" />
+                            <CallIcon className="w-3.5 h-3.5 text-primary" />
                             <span>Gọi lại</span>
                           </button>
                         </div>

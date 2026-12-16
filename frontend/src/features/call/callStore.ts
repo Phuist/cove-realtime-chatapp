@@ -10,6 +10,8 @@ import { create } from 'zustand';
  */
 export type CallStatus = 'idle' | 'calling' | 'ringing' | 'connected' | 'ended';
 
+export type CallType = 'audio' | 'video';
+
 export interface RemoteUserInfo {
   _id: string;
   fullName: string;
@@ -19,6 +21,8 @@ export interface RemoteUserInfo {
 
 interface CallState {
   callStatus: CallStatus;
+  callType: CallType;
+  connectedAt: number | null;
   conversationId: string | null;
   remoteUserId: string | null;
   remoteUserInfo: RemoteUserInfo | null;
@@ -28,9 +32,10 @@ interface CallState {
   isCameraOff: boolean;
   endReason: string | null;
 
-  startCalling: (conversationId: string, remoteUserId: string, remoteUserInfo: RemoteUserInfo) => void;
-  setRinging: (conversationId: string, remoteUserId: string, remoteUserInfo: RemoteUserInfo) => void;
+  startCalling: (conversationId: string, remoteUserId: string, remoteUserInfo: RemoteUserInfo, callType: CallType) => void;
+  setRinging: (conversationId: string, remoteUserId: string, remoteUserInfo: RemoteUserInfo, callType: CallType) => void;
   setConnected: () => void;
+  markMediaConnected: () => void;
   setEnded: (reason?: string) => void;
   resetCall: () => void;
   setLocalStream: (stream: MediaStream | null) => void;
@@ -44,6 +49,8 @@ interface CallState {
  */
 export const useCallStore = create<CallState>((set) => ({
   callStatus: 'idle',
+  callType: 'video',
+  connectedAt: null,
   conversationId: null,
   remoteUserId: null,
   remoteUserInfo: null,
@@ -54,9 +61,11 @@ export const useCallStore = create<CallState>((set) => ({
   endReason: null,
 
   // Bắt đầu gọi đi (Caller)
-  startCalling: (conversationId, remoteUserId, remoteUserInfo) =>
+  startCalling: (conversationId, remoteUserId, remoteUserInfo, callType) =>
     set({
       callStatus: 'calling',
+      callType,
+      connectedAt: null,
       conversationId,
       remoteUserId,
       remoteUserInfo,
@@ -66,9 +75,11 @@ export const useCallStore = create<CallState>((set) => ({
     }),
 
   // Nhận được cuộc gọi đến (Callee)
-  setRinging: (conversationId, remoteUserId, remoteUserInfo) =>
+  setRinging: (conversationId, remoteUserId, remoteUserInfo, callType) =>
     set({
       callStatus: 'ringing',
+      callType,
+      connectedAt: null,
       conversationId,
       remoteUserId,
       remoteUserInfo,
@@ -83,6 +94,9 @@ export const useCallStore = create<CallState>((set) => ({
       callStatus: 'connected',
     }),
 
+  markMediaConnected: () =>
+    set((state) => state.connectedAt === null ? { connectedAt: Date.now() } : state),
+
   // Kết thúc cuộc gọi và ghi nhận lý do
   setEnded: (reason = 'Cuộc gọi kết thúc') =>
     set({
@@ -94,6 +108,8 @@ export const useCallStore = create<CallState>((set) => ({
   resetCall: () =>
     set({
       callStatus: 'idle',
+      callType: 'video',
+      connectedAt: null,
       conversationId: null,
       remoteUserId: null,
       remoteUserInfo: null,
@@ -125,6 +141,7 @@ export const useCallStore = create<CallState>((set) => ({
   // Bật/tắt trạng thái Tắt camera
   toggleCamera: () =>
     set((state) => {
+      if (state.callType !== 'video') return state;
       const newCamOff = !state.isCameraOff;
       if (state.localStream) {
         state.localStream.getVideoTracks().forEach((track) => {

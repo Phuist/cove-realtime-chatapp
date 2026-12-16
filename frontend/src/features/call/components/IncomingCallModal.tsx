@@ -14,7 +14,7 @@ interface IncomingCallModalProps {
  * Cung cấp 2 lựa chọn: Từ chối (onReject) và Chấp nhận (onAccept)
  */
 export const IncomingCallModal = ({ onAccept, onReject }: IncomingCallModalProps) => {
-  const { callStatus, remoteUserInfo } = useCallStore();
+  const { callStatus, callType, remoteUserInfo } = useCallStore();
 
   // Chỉ hiển thị modal khi có cuộc gọi đến (đang rung chuông)
   if (callStatus !== 'ringing' || !remoteUserInfo) return null;
@@ -39,7 +39,7 @@ export const IncomingCallModal = ({ onAccept, onReject }: IncomingCallModalProps
         <div>
           <h3 className="text-xl font-bold text-foreground">{remoteUserInfo.fullName}</h3>
           <p className="text-sm text-primary font-medium mt-1 animate-pulse">
-            Cuộc gọi video đến...
+            {callType === 'audio' ? 'Cuộc gọi thoại đến…' : 'Cuộc gọi video đến...'}
           </p>
         </div>
 

@@ -3,7 +3,7 @@ import { Outlet, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
 import { useFriendStore } from '../store/friendStore';
 import { useChatStore } from '../store/chatStore';
-import { useCallStore, type RemoteUserInfo } from '../features/call/callStore';
+import { useCallStore, type CallType, type RemoteUserInfo } from '../features/call/callStore';
 import {
   answerCall,
   rejectCall,
@@ -112,10 +112,12 @@ export const AppLayout = () => {
       fromUserId,
       conversationId,
       fromUserInfo,
+      callType,
     }: {
       fromUserId: string;
       conversationId: string;
       fromUserInfo: RemoteUserInfo;
+      callType?: CallType;
     }) => {
       const currentCallStatus = useCallStore.getState().callStatus;
       // Nếu đang bận ở cuộc gọi khác -> Tự động từ chối với lý do 'busy'
@@ -128,7 +130,7 @@ export const AppLayout = () => {
         return;
       }
       // Hiển thị modal cuộc gọi đến (bắt đầu đổ chuông)
-      setRinging(conversationId, fromUserId, fromUserInfo);
+      setRinging(conversationId, fromUserId, fromUserInfo, callType === 'audio' ? 'audio' : 'video');
     };
 
     // 2. Nhận thông báo đối phương đã bấm Chấp nhận nghe

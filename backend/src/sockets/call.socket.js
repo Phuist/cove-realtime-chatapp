@@ -17,18 +17,19 @@ const formatDurationText = (seconds) => {
 // Helper lưu tin nhắn nhật ký cuộc gọi vào DB và phát sóng tới room
 const saveAndBroadcastCallMessage = async (
   io,
-  { conversationId, callerId, callStatus, callDuration = 0 }
+  { conversationId, callerId, callType, callStatus, callDuration = 0 }
 ) => {
   try {
-    let content = 'Cuộc gọi video';
+    const callName = callType === 'audio' ? 'thoại' : 'video';
+    let content = `Cuộc gọi ${callName}`;
     if (callStatus === 'missed') {
-      content = 'Đã nhỡ cuộc gọi video';
+      content = `Đã nhỡ cuộc gọi ${callName}`;
     } else if (callStatus === 'declined') {
-      content = 'Cuộc gọi video bị từ chối';
+      content += ' bị từ chối';
     } else if (callStatus === 'busy') {
-      content = 'Cuộc gọi video bị bận';
+      content += ' bị bận';
     } else if (callStatus === 'completed') {
-      content = `Cuộc gọi video (${formatDurationText(callDuration)})`;
+      content += ` (${formatDurationText(callDuration)})`;
     }
 
     const { message, conversation } = await createNewMessage({
@@ -36,7 +37,7 @@ const saveAndBroadcastCallMessage = async (
       senderId: callerId,
       type: 'call',
       content,
-      callType: 'video',
+      callType,
       callStatus,
       callDuration,
     });
@@ -86,6 +87,7 @@ export const setupCallSocket = (io, socket) => {
     await saveAndBroadcastCallMessage(io, {
       conversationId: session.conversationId,
       callerId: session.callerId,
+      callType: session.callType,
       callStatus: callDuration ? 'completed' : 'missed',
       callDuration,
     });
@@ -95,15 +97,17 @@ export const setupCallSocket = (io, socket) => {
     const respond = (result) => {
       if (typeof callback === 'function') callback(result);
     };
-    const { toUserId, conversationId } = payload ?? {};
-    if (typeof toUserId !== 'string' || typeof conversationId !== 'string' || toUserId === userId) {
+    const { toUserId, conversationId, callType = 'video' } = payload ?? {};
+    if (typeof toUserId !== 'string' || typeof conversationId !== 'string' || toUserId === userId ||
+        (callType !== 'video' && callType !== 'audio')) {
       respond({ ok: false });
       return;
     }
 
     try {
       const conversation = await requireConversationMember(conversationId, userId);
-      if (!conversation.members.some((member) => String(member?._id ?? member) === toUserId)) {
+      if ((callType === 'audio' && conversation.isGroup) ||
+          !conversation.members.some((member) => String(member?._id ?? member) === toUserId)) {
         respond({ ok: false });
         return;
       }
@@ -124,6 +128,7 @@ export const setupCallSocket = (io, socket) => {
         calleeId: toUserId,
         calleeSocketId: null,
         conversationId: String(conversation._id),
+        callType,
         connectTime: null,
       };
       activeCallSessions.set(userId, session);
@@ -133,6 +138,7 @@ export const setupCallSocket = (io, socket) => {
         fromUserId: userId,
         conversationId: session.conversationId,
         fromUserInfo: caller,
+        callType: session.callType,
       });
       respond({ ok: true });
     } catch (error) {
@@ -172,6 +178,7 @@ export const setupCallSocket = (io, socket) => {
     await saveAndBroadcastCallMessage(io, {
       conversationId: session.conversationId,
       callerId: session.callerId,
+      callType: session.callType,
       callStatus: status,
     });
   });

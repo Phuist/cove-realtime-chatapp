@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, Hash, PanelRight, Video } from 'lucide-react';
+import { ArrowLeft, Hash, PanelRight, Phone, Video } from 'lucide-react';
 import { useAuthStore } from '../../../store/authStore';
 import { useChatStore } from '../../../store/chatStore';
 import { useWebRTC } from '../../call/hooks/useWebRTC';
@@ -39,8 +39,12 @@ export const ChatHeader = ({ conversation }: { conversation: ConversationItem })
           </p>
         </div>
       </div>
-      {friend && <Button type="button" variant="ghost" size="icon" aria-label="Gọi video" title="Gọi video"
-        onClick={() => void initCall(conversation._id, friend._id, friend)}><Video /></Button>}
+      {friend && <div className="flex shrink-0 items-center gap-1">
+        <Button type="button" variant="ghost" size="icon" aria-label="Gọi thoại" title="Gọi thoại"
+          onClick={() => void initCall(conversation._id, friend._id, friend, 'audio')}><Phone /></Button>
+        <Button type="button" variant="ghost" size="icon" aria-label="Gọi video" title="Gọi video"
+          onClick={() => void initCall(conversation._id, friend._id, friend, 'video')}><Video /></Button>
+      </div>}
       {conversation.isGroup && <Button type="button" variant="ghost" size="icon" aria-label="Thông tin nhóm" title="Thông tin nhóm"
         onClick={() => setShowDetails(true)}><PanelRight /></Button>}
       {showDetails && <GroupInfoModal isOpen conversation={conversation} onClose={() => setShowDetails(false)} />}
