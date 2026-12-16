@@ -15,6 +15,7 @@ import {
   type ConversationItem,
 } from '../api';
 import { toast } from 'sonner';
+import { useMediaUrl } from '../../../lib/useMediaUrl';
 
 interface GroupInfoModalProps {
   isOpen: boolean;
@@ -38,6 +39,7 @@ export const GroupInfoModal = ({ isOpen, onClose, conversation }: GroupInfoModal
     isSelf: boolean;
   } | null>(null);
 
+  const { url: groupAvatarUrl } = useMediaUrl(isOpen ? conversation.groupAvatar : undefined);
   if (!isOpen) return null;
 
   const adminId =
@@ -135,9 +137,9 @@ export const GroupInfoModal = ({ isOpen, onClose, conversation }: GroupInfoModal
     const toastId = toast.loading('Đang tải ảnh nhóm mới...');
     try {
       setIsSubmitting(true);
-      const uploadRes = await uploadFileApi(file);
+      const uploadRes = await uploadFileApi(file, 'group-avatar');
       const res = await updateGroupInfoApi(conversation._id, {
-        groupAvatar: uploadRes.data.url,
+        groupAvatar: uploadRes.data.mediaId,
       });
       updateConversation(res.data.conversation);
       toast.success('Đã cập nhật ảnh đại diện nhóm!', { id: toastId });
@@ -174,9 +176,9 @@ export const GroupInfoModal = ({ isOpen, onClose, conversation }: GroupInfoModal
           {/* Group Profile Header */}
           <div className="flex flex-col items-center text-center space-y-3 pt-2">
             <div className="relative group">
-              {conversation.groupAvatar ? (
+              {groupAvatarUrl ? (
                 <img
-                  src={conversation.groupAvatar}
+                  src={groupAvatarUrl}
                   alt={conversation.groupName || 'Nhóm'}
                   className="w-20 h-20 rounded-full object-cover border-2 border-primary/20 shadow-md"
                 />

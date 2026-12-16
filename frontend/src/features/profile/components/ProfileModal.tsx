@@ -70,13 +70,14 @@ function ProfileEditor({ user, onClose }: { user: User; onClose: () => void }) {
     try {
       let savedAvatar = avatar;
       if (pendingImage) {
-        const { data } = await uploadFileApi(pendingImage.file);
-        savedAvatar = data.url;
+        const { data } = await uploadFileApi(pendingImage.file, 'avatar');
+        savedAvatar = data.mediaId;
         setAvatar(savedAvatar);
         setPendingImage(null);
       }
       const nameFields = nameChanged ? { fullName: name, familyName: family, givenName: given } : {};
-      const { data } = await updateProfileApi({ ...nameFields, avatar: savedAvatar });
+      const avatarFields = savedAvatar !== (user.avatar ?? '') ? { avatar: savedAvatar } : {};
+      const { data } = await updateProfileApi({ ...nameFields, ...avatarFields });
       setUser(data.user);
       toast.success('Đã cập nhật hồ sơ');
       onClose();

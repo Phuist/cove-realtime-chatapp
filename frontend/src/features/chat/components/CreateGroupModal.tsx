@@ -23,7 +23,10 @@ const CreateGroupForm = ({ onClose }: Pick<CreateGroupModalProps, 'onClose'>) =>
   const { updateConversation, setActiveConversation } = useChatStore();
 
   const [groupName, setGroupName] = useState('');
-  const [groupAvatar, setGroupAvatar] = useState('');
+  const [groupAvatar, setGroupAvatar] = useState<{ reference: string; preview: string }>();
+  useEffect(() => () => {
+    if (groupAvatar) URL.revokeObjectURL(groupAvatar.preview);
+  }, [groupAvatar]);
   const [selectedFriendIds, setSelectedFriendIds] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(true);
@@ -58,8 +61,8 @@ const CreateGroupForm = ({ onClose }: Pick<CreateGroupModalProps, 'onClose'>) =>
     setIsUploadingAvatar(true);
     const toastId = toast.loading('Đang tải ảnh nhóm lên...');
     try {
-      const res = await uploadFileApi(file);
-      setGroupAvatar(res.data.url);
+      const res = await uploadFileApi(file, 'group-avatar');
+      setGroupAvatar({ reference: res.data.mediaId, preview: URL.createObjectURL(file) });
       toast.success('Đã tải ảnh nhóm lên thành công!', { id: toastId });
     } catch (err) {
       toast.error(getApiErrorMessage(err, 'Lỗi khi tải ảnh nhóm'), { id: toastId });
@@ -103,7 +106,7 @@ const CreateGroupForm = ({ onClose }: Pick<CreateGroupModalProps, 'onClose'>) =>
       setIsSubmitting(true);
       const res = await createGroupConversationApi({
         groupName: groupName.trim(),
-        groupAvatar: groupAvatar || undefined,
+        groupAvatar: groupAvatar?.reference,
         memberIds: selectedFriendIds,
       });
       if (useAuthStore.getState().sessionVersion !== session) return;
@@ -149,7 +152,7 @@ const CreateGroupForm = ({ onClose }: Pick<CreateGroupModalProps, 'onClose'>) =>
               <div className="relative group flex-shrink-0">
                 {groupAvatar ? (
                   <img
-                    src={groupAvatar}
+                    src={groupAvatar.preview}
                     alt="Group Avatar"
                     className="w-14 h-14 rounded-full object-cover border-2 border-primary/30"
                   />

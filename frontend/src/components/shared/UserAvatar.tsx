@@ -1,5 +1,6 @@
 import React from 'react';
 import { cn } from '../../lib/utils';
+import { useMediaUrl } from '../../lib/useMediaUrl';
 
 interface UserAvatarProps {
   fullName?: string;
@@ -32,6 +33,7 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
   showStatus = false,
   className,
 }) => {
+  const { url } = useMediaUrl(avatar);
   const getInitial = (name: string) => {
     if (!name || !name.trim()) return 'U';
     const parts = name.trim().split(/\s+/);
@@ -47,9 +49,9 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
         className
       )}
     >
-      {avatar ? (
+      {url ? (
         <img
-          src={avatar}
+          src={url}
           alt={fullName}
           className="w-full h-full rounded-full object-cover border border-border/50"
         />

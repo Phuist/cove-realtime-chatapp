@@ -21,6 +21,8 @@ export const MessageInput = ({ conversationId }: MessageInputProps) => {
   const [filePreviewUrl, setFilePreviewUrl] = useState<string | null>(null);
   const [isEmojiPickerOpen, setIsEmojiPickerOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadedFile = useRef<{ file: File; session: number; data: Awaited<ReturnType<typeof uploadFileApi>>['data'] } | null>(null);
+  const submissionPending = useRef(false);
 
   const { addMessage } = useChatStore();
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -46,13 +48,14 @@ export const MessageInput = ({ conversationId }: MessageInputProps) => {
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || submissionPending.current) return;
 
     if (file.size > 25 * 1024 * 1024) {
       toast.error('Dung lượng tập tin tối đa 25MB');
       return;
     }
 
+    uploadedFile.current = null;
     setAttachedFile(file);
 
     if (file.type.startsWith('image/')) {
@@ -67,6 +70,7 @@ export const MessageInput = ({ conversationId }: MessageInputProps) => {
   };
 
   const removeAttachedFile = () => {
+    uploadedFile.current = null;
     setAttachedFile(null);
     setFilePreviewUrl(null);
     if (fileInputRef.current) {
@@ -76,7 +80,7 @@ export const MessageInput = ({ conversationId }: MessageInputProps) => {
 
   const handleSend = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if ((!text.trim() && !attachedFile) || sending) return;
+    if ((!text.trim() && !attachedFile) || submissionPending.current) return;
 
     const contentToSend = text.trim();
     const currentFile = attachedFile;
@@ -84,8 +88,7 @@ export const MessageInput = ({ conversationId }: MessageInputProps) => {
     const canApply = () => session === useAuthStore.getState().sessionVersion &&
       useChatStore.getState().activeConversation?._id === conversationId;
 
-    setText('');
-    removeAttachedFile();
+    submissionPending.current = true;
     setSending(true);
 
     // Stop typing indicator when sent
@@ -97,53 +100,41 @@ export const MessageInput = ({ conversationId }: MessageInputProps) => {
     try {
       let type: 'text' | 'image' | 'file' = 'text';
       let mediaUrl = '';
-      let fileName = '';
-      let fileSize = 0;
-
-      // Upload file to Cloudinary if attached
       if (currentFile) {
-        toast.info('Đang tải tập tin lên Cloudinary...');
-        const uploadRes = await uploadFileApi(currentFile);
+        const cachedUpload = uploadedFile.current;
+        const attachment = cachedUpload?.file === currentFile && cachedUpload.session === session
+          ? cachedUpload.data
+          : await uploadFileApi(currentFile, 'message').then(({ data }) => data);
         if (!canApply()) return;
-        mediaUrl = uploadRes.data.url;
-        fileName = uploadRes.data.fileName;
-        fileSize = uploadRes.data.fileSize;
-        type = uploadRes.data.type;
+        uploadedFile.current = { file: currentFile, session, data: attachment };
+        mediaUrl = attachment.mediaId;
+        type = attachment.type;
       }
 
-      // 1. Send via Socket
+      const payload = { content: contentToSend, type, mediaUrl };
+      let message: MessageItem;
       if (socket && socket.connected) {
-        socket.emit(
-          'message:send',
-          {
-            conversationId,
-            content: contentToSend,
-            type,
-            mediaUrl,
-            fileName,
-            fileSize,
-          },
-          (response: SendResponse) => {
-            if (!canApply() || !response) return;
-            if (response.status === 'ok') addMessage(conversationId, response.message);
-            else toast.error(response.message);
-          }
-        );
+        const response: SendResponse = await socket.timeout(15_000)
+          .emitWithAck('message:send', { conversationId, ...payload })
+          .catch(() => ({ status: 'error', message: 'Chưa nhận được xác nhận gửi. Hãy kiểm tra cuộc trò chuyện trước khi thử lại.' }));
+        if (response.status === 'error') {
+          if (canApply()) toast.error(response.message);
+          return;
+        }
+        message = response.message;
       } else {
-        // Fallback to REST API
-        const res = await sendMessageApi(conversationId, {
-          content: contentToSend,
-          type,
-          mediaUrl,
-          fileName,
-          fileSize,
-        });
-        if (canApply()) addMessage(conversationId, res.data.message);
+        const res = await sendMessageApi(conversationId, payload);
+        message = res.data.message;
       }
+
+      if (!canApply()) return;
+      addMessage(conversationId, message);
+      setText((current) => current.trim() === contentToSend ? '' : current);
+      if (currentFile) removeAttachedFile();
     } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Lỗi khi gửi tin nhắn'));
-      setText(contentToSend);
+      if (canApply()) toast.error(getApiErrorMessage(err, 'Lỗi khi gửi tin nhắn'));
     } finally {
+      submissionPending.current = false;
       setSending(false);
     }
   };
@@ -195,6 +186,7 @@ export const MessageInput = ({ conversationId }: MessageInputProps) => {
           <button
             type="button"
             onClick={removeAttachedFile}
+            disabled={sending}
             className="p-1 rounded-full text-muted-foreground hover:text-destructive hover:bg-muted transition-colors"
           >
             <X className="w-4 h-4" />
@@ -207,6 +199,7 @@ export const MessageInput = ({ conversationId }: MessageInputProps) => {
         <input
           ref={fileInputRef}
           type="file"
+          disabled={sending}
           onChange={handleFileChange}
           className="hidden"
           id="message-file-attachment"

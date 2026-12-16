@@ -34,13 +34,14 @@ export interface ConversationItem {
   updatedAt: string;
 }
 
-export const uploadFileApi = async (file: File) => {
+export const uploadFileApi = async (file: File, purpose: 'message' | 'avatar' | 'group-avatar') => {
   const formData = new FormData();
+  formData.append('purpose', purpose);
   formData.append('file', file);
 
   const response = await api.post<{
     data: {
-      url: string;
+      mediaId: string;
       fileName: string;
       fileSize: number;
       type: 'image' | 'file';
@@ -165,8 +166,6 @@ export const sendMessageApi = async (
     content: string;
     type?: string;
     mediaUrl?: string;
-    fileName?: string;
-    fileSize?: number;
   }
 ) => {
   const response = await api.post<{
