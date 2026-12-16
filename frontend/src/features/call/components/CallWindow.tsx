@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useCallStore } from '../callStore';
 import { CallControls } from './CallControls';
+import { VoiceCallWindow } from './VoiceCallWindow';
 import { UserAvatar } from '../../../components/shared/UserAvatar';
 import { VideoOff } from 'lucide-react';
 
@@ -19,6 +20,7 @@ interface CallWindowProps {
 export const CallWindow = ({ onEndCall }: CallWindowProps) => {
   const {
     callStatus,
+    callType,
     remoteUserInfo,
     localStream,
     remoteStream,
@@ -48,6 +50,7 @@ export const CallWindow = ({ onEndCall }: CallWindowProps) => {
 
   // Không hiển thị màn hình nếu đang rảnh (idle) hoặc đang rung chuông (ringing - màn hình này nhường cho IncomingCallModal)
   if (callStatus === 'idle' || callStatus === 'ringing') return null;
+  if (callType === 'audio') return <VoiceCallWindow onEndCall={onEndCall} />;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950 text-white overflow-hidden animate-in fade-in duration-300">

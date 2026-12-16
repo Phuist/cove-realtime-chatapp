@@ -1,6 +1,6 @@
 import { getSocket } from '../../../lib/socket';
 import { useCallStore } from '../callStore';
-import type { RemoteUserInfo } from '../callStore';
+import type { CallType, RemoteUserInfo } from '../callStore';
 import { toast } from 'sonner';
 
 export type WebRTCSignal = RTCSessionDescriptionInit | { candidate: RTCIceCandidateInit };
@@ -111,6 +111,7 @@ const createPeerConnection = (targetUserId: string, localStream: MediaStream) =>
     pcInstance = null;
   }
 
+  const { callType } = useCallStore.getState();
   const pc = new RTCPeerConnection(ICE_SERVERS);
   pcInstance = pc;
 
@@ -135,14 +136,16 @@ const createPeerConnection = (targetUserId: string, localStream: MediaStream) =>
   useCallStore.getState().setRemoteStream(remoteStream);
 
   pc.ontrack = (event) => {
-    event.streams[0]?.getTracks().forEach((track) => {
-      remoteStream.addTrack(track);
-    });
+    if (callType === 'video' || event.track.kind === 'audio') {
+      remoteStream.addTrack(event.track);
+    }
   };
 
   // Theo dõi trạng thái kết nối mạng của WebRTC
   pc.onconnectionstatechange = () => {
     console.log('📶 WebRTC connectionState:', pc.connectionState);
+    if (pcInstance !== pc) return;
+    if (pc.connectionState === 'connected') useCallStore.getState().markMediaConnected();
     if (pc.connectionState === 'failed') {
       toast.error('Kết nối cuộc gọi đã bị ngắt');
       endCall('Mất kết nối mạng');
@@ -159,7 +162,8 @@ const createPeerConnection = (targetUserId: string, localStream: MediaStream) =>
 export const initCall = async (
   targetConversationId: string,
   targetUserId: string,
-  targetUserInfo: RemoteUserInfo
+  targetUserInfo: RemoteUserInfo,
+  callType: CallType = 'video',
 ) => {
   const socket = getSocket();
   if (!socket?.connected) {
@@ -172,7 +176,7 @@ export const initCall = async (
     cleanupWebRTC();
     // Yêu cầu quyền mở Camera và Microphone từ trình duyệt
     const stream = await navigator.mediaDevices.getUserMedia({
-      video: true,
+      video: callType === 'video',
       audio: true,
     });
 
@@ -181,12 +185,13 @@ export const initCall = async (
       return;
     }
     useCallStore.getState().setLocalStream(stream);
-    useCallStore.getState().startCalling(targetConversationId, targetUserId, targetUserInfo);
+    useCallStore.getState().startCalling(targetConversationId, targetUserId, targetUserInfo, callType);
 
     // Phát sự kiện mời gọi qua Socket
     socket.timeout(5000).emit('call:invite', {
       toUserId: targetUserId,
       conversationId: targetConversationId,
+      callType,
     }, (error: Error | null, result?: { ok: boolean; reason?: 'busy' }) => {
       const call = useCallStore.getState();
       if ((!error && result?.ok) || call.localStream !== stream || call.callStatus !== 'calling') return;
@@ -194,7 +199,7 @@ export const initCall = async (
     });
   } catch (err) {
     console.error('Lỗi khi truy cập camera/mic:', err);
-    toast.error('Không thể truy cập camera hoặc microphone. Vui lòng kiểm tra quyền truy cập.');
+    toast.error(callType === 'audio' ? 'Không thể truy cập microphone.' : 'Không thể truy cập camera hoặc microphone.');
     useCallStore.getState().resetCall();
   }
 };
@@ -204,18 +209,18 @@ export const initCall = async (
  * Mở Camera/Mic -> Bắn event Socket `call:accept` -> Tạo Peer Connection & Phản hồi SDP Answer
  */
 export const answerCall = async () => {
-  const { remoteUserId, conversationId } = useCallStore.getState();
-  if (!remoteUserId) return;
+  const { remoteUserId, conversationId, callType, callStatus } = useCallStore.getState();
+  if (!remoteUserId || callStatus !== 'ringing') return;
 
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
-      video: true,
+      video: callType === 'video',
       audio: true,
     });
 
     const socket = getSocket();
     const call = useCallStore.getState();
-    if (!socket?.connected || call.callStatus !== 'ringing' || call.remoteUserId !== remoteUserId || call.conversationId !== conversationId) {
+    if (!socket?.connected || call.callStatus !== 'ringing' || call.remoteUserId !== remoteUserId || call.conversationId !== conversationId || call.callType !== callType) {
       stream.getTracks().forEach((track) => track.stop());
       return;
     }
@@ -244,7 +249,7 @@ export const answerCall = async () => {
     }
   } catch (err) {
     console.error('Lỗi khi chấp nhận cuộc gọi:', err);
-    toast.error('Không thể mở camera hoặc microphone để trả lời cuộc gọi.');
+    toast.error(callType === 'audio' ? 'Không thể mở microphone để trả lời cuộc gọi.' : 'Không thể mở camera hoặc microphone để trả lời cuộc gọi.');
     if (useCallStore.getState().callStatus === 'connected') endCall();
     else rejectCall();
   }
