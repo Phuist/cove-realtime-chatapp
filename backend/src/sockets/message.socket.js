@@ -44,7 +44,7 @@ export const setupMessageSocket = (io, socket) => {
   // Client gửi tin nhắn realtime qua Socket
   socket.on(
     'message:send',
-    async ({ conversationId, content, type, mediaUrl, fileName, fileSize }, callback) => {
+    async ({ conversationId, content, type, mediaUrl }, callback) => {
       try {
         const { message, conversation } = await createNewMessage({
           conversationId,
@@ -52,8 +52,6 @@ export const setupMessageSocket = (io, socket) => {
           content,
           type,
           mediaUrl,
-          fileName,
-          fileSize,
         });
 
         // 1. Phát sóng tin nhắn mới đến room cuộc trò chuyện

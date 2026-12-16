@@ -195,7 +195,7 @@ export const getMessages = async (req, res, next) => {
 export const sendMessage = async (req, res, next) => {
   try {
     const { id: conversationId } = req.params;
-    const { content, type, mediaUrl, fileName, fileSize } = req.body;
+    const { content, type, mediaUrl } = req.body;
 
     const data = await createNewMessage({
       conversationId,
@@ -203,8 +203,6 @@ export const sendMessage = async (req, res, next) => {
       content,
       type,
       mediaUrl,
-      fileName,
-      fileSize,
     });
 
     return res

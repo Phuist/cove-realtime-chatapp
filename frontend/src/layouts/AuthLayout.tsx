@@ -19,9 +19,6 @@ export const AuthLayout = () => {
       <main className={`flex flex-1 items-center justify-center ${isRegister ? 'py-2' : 'py-8'}`}>
         <Outlet />
       </main>
-      <footer className={`mx-auto w-full max-w-5xl text-xs text-muted-foreground ${isRegister ? 'py-2 sm:py-3' : 'py-5 sm:py-7'}`}>
-        © {new Date().getFullYear()} Cove
-      </footer>
     </div>
   );
 };

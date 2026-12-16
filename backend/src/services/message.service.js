@@ -2,6 +2,7 @@ import { Message } from '../models/message.model.js';
 import { Conversation } from '../models/conversation.model.js';
 import { ApiError } from '../utils/apiError.js';
 import { requireConversationMember } from './conversation.service.js';
+import { requireOwnedMedia } from './media.service.js';
 
 export const createNewMessage = async ({
   conversationId,
@@ -9,22 +10,23 @@ export const createNewMessage = async ({
   content,
   type = 'text',
   mediaUrl,
-  fileName,
-  fileSize,
   callType = 'video',
   callStatus = 'completed',
   callDuration = 0,
 }) => {
   const conversation = await requireConversationMember(conversationId, senderId);
 
+  const isAttachment = type === 'image' || type === 'file';
+  const media = isAttachment ? await requireOwnedMedia(mediaUrl, senderId, 'message') : null;
+
   const message = await Message.create({
     conversation: conversationId,
     sender: senderId,
     content: content ? content.trim() : '',
-    type,
-    mediaUrl: mediaUrl || '',
-    fileName: fileName || '',
-    fileSize: fileSize || 0,
+    type: media?.type ?? type,
+    mediaUrl: media ? mediaUrl : '',
+    fileName: media?.fileName ?? '',
+    fileSize: media?.fileSize ?? 0,
     callType,
     callStatus,
     callDuration,

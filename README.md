@@ -23,7 +23,7 @@ Một ứng dụng trò chuyện thời gian thực (Real-time Web Messaging App
 
 - **Chat 1-1**: Tự động khởi tạo hoặc tái sử dụng cuộc hội thoại cá nhân.
 - **Chat Nhóm (Group Chat)**: Tạo nhóm chat từ 3 thành viên trở lên, đặt tên nhóm, ảnh đại diện nhóm và quản lý thành viên (thêm/xóa thành viên, rời nhóm, phân quyền Admin).
-- **Gửi đa phương tiện**: Hỗ trợ gửi tin nhắn văn bản, hình ảnh và tài liệu/file đính kèm (`Multer` / `Cloudinary`).
+- **Gửi đa phương tiện**: Hỗ trợ gửi tin nhắn văn bản, hình ảnh và tài liệu/file đính kèm (`Multer` / `Supabase Storage`).
 - **Trạng thái "Đã xem" (Seen Status)**: Hiển thị thời gian và trạng thái đọc tin nhắn của từng người trong cuộc trò thoại.
 - **Chỉ báo đang gõ (Typing Indicator)**: Hiển thị hiệu ứng bạn bè đang nhập tin nhắn.
 - **Số tin chưa đọc (Unread Count)**: Hiển thị badge số tin nhắn chưa đọc cho từng cuộc hội thoại.
@@ -58,7 +58,7 @@ Một ứng dụng trò chuyện thời gian thực (Real-time Web Messaging App
 - **Database**: MongoDB + Mongoose ODM.
 - **Realtime Engine**: Socket.io Server (Routing events: Presence, Messaging, Call Signaling).
 - **Authentication**: JSON Web Token (JWT), `bcryptjs`, `cookie-parser`.
-- **File & Media Storage**: Multer (Local Uploads) & Cloudinary SDK.
+- **File & Media Storage**: Multer & Supabase Storage với bucket riêng tư.
 - **Validation**: Zod schema validation.
 
 ---
@@ -123,11 +123,12 @@ whatsapp-clone/
    ACCESS_TOKEN_SECRET=
    REFRESH_TOKEN_SECRET=
    CLIENT_URL=http://localhost:5173
-   # Thêm cấu hình Cloudinary nếu sử dụng lưu trữ đám mây
-   # CLOUDINARY_CLOUD_NAME=...
-   # CLOUDINARY_API_KEY=...
-   # CLOUDINARY_API_SECRET=...
+   SUPABASE_URL=https://your-project.supabase.co
+   SUPABASE_SECRET_KEY=
+   SUPABASE_STORAGE_BUCKET=cove-media
    ```
+   Tạo bucket riêng tư `cove-media` trong Supabase, đặt giới hạn ít nhất 25 MiB và lưu secret key vào cấu hình backend.
+
    Chạy lệnh sau hai lần để tạo hai khóa JWT riêng cho `ACCESS_TOKEN_SECRET` và `REFRESH_TOKEN_SECRET`. Lưu các khóa trong `.env` của môi trường đang chạy.
 
    ```bash

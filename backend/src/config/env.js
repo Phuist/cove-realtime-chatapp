@@ -11,9 +11,9 @@ const envSchema = z.object({
   ACCESS_TOKEN_EXPIRES_IN: z.string().default("15m"),
   REFRESH_TOKEN_SECRET: z.string().min(32),
   REFRESH_TOKEN_EXPIRES_IN: z.string().default("7d"),
-  CLOUDINARY_CLOUD_NAME: z.string().default(""),
-  CLOUDINARY_API_KEY: z.string().default(""),
-  CLOUDINARY_API_SECRET: z.string().default(""),
+  SUPABASE_URL: z.url({ protocol: /^https$/ }).optional(),
+  SUPABASE_SECRET_KEY: z.string().regex(/^sb_secret_.+/).optional(),
+  SUPABASE_STORAGE_BUCKET: z.string().min(1).default("cove-media"),
 }).refine((config) => config.ACCESS_TOKEN_SECRET !== config.REFRESH_TOKEN_SECRET, {
   path: ["REFRESH_TOKEN_SECRET"],
   message: "ACCESS_TOKEN_SECRET and REFRESH_TOKEN_SECRET must be different",

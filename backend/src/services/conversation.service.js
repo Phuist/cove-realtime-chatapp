@@ -2,6 +2,7 @@ import { Conversation } from '../models/conversation.model.js';
 import { isObjectIdOrHexString } from 'mongoose';
 import { User } from '../models/user.model.js';
 import { ApiError } from '../utils/apiError.js';
+import { requireOwnedMedia } from './media.service.js';
 
 const hasMember = (conversation, userId) =>
   userId != null && conversation.members.some((member) => String(member?._id ?? member) === String(userId));
@@ -84,6 +85,8 @@ export const createGroupConversation = async ({ creatorId, groupName, groupAvata
   if (uniqueMemberIds.length < 2) {
     throw new ApiError(400, 'Vui lòng chọn ít nhất 2 bạn bè để tạo nhóm');
   }
+
+  if (groupAvatar !== undefined && groupAvatar !== '') await requireOwnedMedia(groupAvatar, creatorId, 'group-avatar');
 
   const allMembers = [creatorId, ...uniqueMemberIds];
 
@@ -217,6 +220,7 @@ export const updateGroupInfo = async ({ conversationId, requesterId, groupName, 
   }
 
   if (groupAvatar !== undefined) {
+    if (groupAvatar !== '') await requireOwnedMedia(groupAvatar, requesterId, 'group-avatar');
     conversation.groupAvatar = groupAvatar;
   }
 

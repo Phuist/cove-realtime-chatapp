@@ -4,7 +4,9 @@ import { ZodError } from 'zod';
 export const errorHandler = (err, req, res, next) => {
   let error = err;
 
-  if (err instanceof ZodError) {
+  if (err.code === 'LIMIT_FILE_SIZE') {
+    error = new ApiError(413, 'Tập tin tối đa 25 MiB');
+  } else if (err instanceof ZodError) {
     const formattedErrors = err.issues.map((e) => ({
       field: e.path.join('.'),
       message: e.message,
