@@ -1,6 +1,7 @@
 import { Message } from '../models/message.model.js';
 import { Conversation } from '../models/conversation.model.js';
 import { ApiError } from '../utils/apiError.js';
+import { requireConversationMember } from './conversation.service.js';
 
 export const createNewMessage = async ({
   conversationId,
@@ -14,17 +15,7 @@ export const createNewMessage = async ({
   callStatus = 'completed',
   callDuration = 0,
 }) => {
-  const conversation = await Conversation.findById(conversationId);
-  if (!conversation) {
-    throw new ApiError(404, 'Không tìm thấy cuộc trò chuyện');
-  }
-
-  const isMember = conversation.members.some(
-    (memberId) => memberId.toString() === senderId
-  );
-  if (!isMember) {
-    throw new ApiError(403, 'Bạn không phải là thành viên của cuộc trò chuyện này');
-  }
+  const conversation = await requireConversationMember(conversationId, senderId);
 
   const message = await Message.create({
     conversation: conversationId,
@@ -78,19 +69,7 @@ export const getConversationMessages = async ({
   cursor,
   limit = 30,
 }) => {
-  const conversation = await Conversation.findById(conversationId);
-  if (!conversation) {
-    throw new ApiError(404, 'Không tìm thấy cuộc trò chuyện');
-  }
-
-  const userIdStr = userId?._id ? userId._id.toString() : userId?.toString();
-  const isMember = conversation.members.some((member) => {
-    const memberIdStr = member?._id ? member._id.toString() : member?.toString();
-    return memberIdStr === userIdStr;
-  });
-  if (!isMember) {
-    throw new ApiError(403, 'Bạn không có quyền xem tin nhắn cuộc trò chuyện này');
-  }
+  await requireConversationMember(conversationId, userId?._id ?? userId);
 
   const query = { conversation: conversationId };
   if (cursor) {
@@ -119,10 +98,7 @@ export const getConversationMessages = async ({
 };
 
 export const markConversationAsRead = async (conversationId, userId) => {
-  const conversation = await Conversation.findById(conversationId);
-  if (!conversation) {
-    throw new ApiError(404, 'Không tìm thấy cuộc trò chuyện');
-  }
+  const conversation = await requireConversationMember(conversationId, userId);
 
   if (conversation.unreadCount) {
     conversation.unreadCount.set(userId.toString(), 0);
@@ -163,6 +139,7 @@ export const toggleMessageReaction = async ({ messageId, userId, emoji }) => {
   if (!message) {
     throw new ApiError(404, 'Không tìm thấy tin nhắn');
   }
+  await requireConversationMember(message.conversation, userId);
 
   if (message.isDeleted) {
     throw new ApiError(400, 'Không thể thả cảm xúc cho tin nhắn đã bị xóa');
@@ -199,6 +176,7 @@ export const editMessageContent = async ({ messageId, senderId, content }) => {
   if (!message) {
     throw new ApiError(404, 'Không tìm thấy tin nhắn');
   }
+  await requireConversationMember(message.conversation, senderId);
 
   if (message.sender.toString() !== senderId.toString()) {
     throw new ApiError(403, 'Bạn chỉ có thể chỉnh sửa tin nhắn của chính mình');
@@ -228,6 +206,7 @@ export const softDeleteMessage = async ({ messageId, senderId }) => {
   if (!message) {
     throw new ApiError(404, 'Không tìm thấy tin nhắn');
   }
+  await requireConversationMember(message.conversation, senderId);
 
   if (message.sender.toString() !== senderId.toString()) {
     throw new ApiError(403, 'Bạn chỉ có thể xóa tin nhắn của chính mình');

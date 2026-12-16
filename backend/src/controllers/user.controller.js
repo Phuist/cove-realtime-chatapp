@@ -18,8 +18,8 @@ export const getProfile = async (req, res, next) => {
 
 export const updateProfile = async (req, res, next) => {
   try {
-    const { fullName, avatar } = req.body;
-    const user = await updateUserProfile(req.userId, { fullName, avatar });
+    const { fullName, familyName, givenName, avatar } = req.body;
+    const user = await updateUserProfile(req.userId, { fullName, familyName, givenName, avatar });
     return res
       .status(200)
       .json(new ApiResponse(200, { user }, 'Cập nhật profile thành công'));

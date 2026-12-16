@@ -1,3 +1,4 @@
+import { getApiErrorMessage } from '../../../lib/apiError';
 import { useState, useEffect } from 'react';
 import { X, Users, Search, Check, Loader2, Upload } from 'lucide-react';
 import { useFriendStore } from '../../../store/friendStore';
@@ -6,7 +7,7 @@ import { getFriendsApi } from '../../friends/api';
 import { createGroupConversationApi, uploadFileApi } from '../api';
 import { UserAvatar } from '../../../components/shared/UserAvatar';
 import { Input } from '../../../components/ui/input';
-import { getSocket } from '../../../lib/socket';
+import { useAuthStore } from '../../../store/authStore';
 import { toast } from 'sonner';
 
 interface CreateGroupModalProps {
@@ -14,7 +15,10 @@ interface CreateGroupModalProps {
   onClose: () => void;
 }
 
-export const CreateGroupModal = ({ isOpen, onClose }: CreateGroupModalProps) => {
+export const CreateGroupModal = ({ isOpen, onClose }: CreateGroupModalProps) =>
+  isOpen ? <CreateGroupForm onClose={onClose} /> : null;
+
+const CreateGroupForm = ({ onClose }: Pick<CreateGroupModalProps, 'onClose'>) => {
   const { friends, setFriends } = useFriendStore();
   const { updateConversation, setActiveConversation } = useChatStore();
 
@@ -22,31 +26,20 @@ export const CreateGroupModal = ({ isOpen, onClose }: CreateGroupModalProps) => 
   const [groupAvatar, setGroupAvatar] = useState('');
   const [selectedFriendIds, setSelectedFriendIds] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
 
   useEffect(() => {
-    if (isOpen) {
-      loadFriends();
-      setGroupName('');
-      setGroupAvatar('');
-      setSelectedFriendIds([]);
-      setSearchQuery('');
-    }
-  }, [isOpen]);
-
-  const loadFriends = async () => {
-    try {
-      setIsLoading(true);
-      const res = await getFriendsApi();
-      setFriends(res.data.friends);
-    } catch (err) {
-      console.error('Lỗi khi lấy danh sách bạn bè:', err);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+    const session = useAuthStore.getState().sessionVersion;
+    let cancelled = false;
+    const isCurrent = () => !cancelled && useAuthStore.getState().sessionVersion === session;
+    void getFriendsApi()
+      .then(({ data }) => { if (isCurrent()) setFriends(data.friends); })
+      .catch((error) => { if (isCurrent()) console.error('Lỗi khi lấy danh sách bạn bè:', error); })
+      .finally(() => { if (isCurrent()) setIsLoading(false); });
+    return () => { cancelled = true; };
+  }, [setFriends]);
 
   const handleAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -68,15 +61,13 @@ export const CreateGroupModal = ({ isOpen, onClose }: CreateGroupModalProps) => 
       const res = await uploadFileApi(file);
       setGroupAvatar(res.data.url);
       toast.success('Đã tải ảnh nhóm lên thành công!', { id: toastId });
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Lỗi khi tải ảnh nhóm', { id: toastId });
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Lỗi khi tải ảnh nhóm'), { id: toastId });
     } finally {
       setIsUploadingAvatar(false);
       e.target.value = '';
     }
   };
-
-  if (!isOpen) return null;
 
   const toggleSelectFriend = (friendId: string) => {
     setSelectedFriendIds((prev) =>
@@ -96,6 +87,7 @@ export const CreateGroupModal = ({ isOpen, onClose }: CreateGroupModalProps) => 
 
   const handleCreateGroup = async (e: React.FormEvent) => {
     e.preventDefault();
+    const session = useAuthStore.getState().sessionVersion;
 
     if (!groupName.trim()) {
       toast.error('Vui lòng nhập tên nhóm');
@@ -114,20 +106,16 @@ export const CreateGroupModal = ({ isOpen, onClose }: CreateGroupModalProps) => 
         groupAvatar: groupAvatar || undefined,
         memberIds: selectedFriendIds,
       });
+      if (useAuthStore.getState().sessionVersion !== session) return;
 
       const conversation = res.data.conversation;
       updateConversation(conversation);
       setActiveConversation(conversation);
 
-      const socket = getSocket();
-      if (socket) {
-        socket.emit('conversation:join', { conversationId: conversation._id });
-      }
-
       toast.success(`Đã tạo nhóm "${conversation.groupName}" thành công!`);
       onClose();
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Tạo nhóm thất bại');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Tạo nhóm thất bại'));
     } finally {
       setIsSubmitting(false);
     }
@@ -298,7 +286,7 @@ export const CreateGroupModal = ({ isOpen, onClose }: CreateGroupModalProps) => 
             </button>
             <button
               type="submit"
-              disabled={isSubmitting || !groupName.trim() || selectedFriendIds.length < 2}
+              disabled={isSubmitting || isUploadingAvatar || !groupName.trim() || selectedFriendIds.length < 2}
               className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
             >
               {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}

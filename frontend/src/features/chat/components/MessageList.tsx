@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { getApiErrorMessage } from '../../../lib/apiError';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useAuthStore } from '../../../store/authStore';
 import { useChatStore } from '../../../store/chatStore';
 import { useWebRTC } from '../../call/hooks/useWebRTC';
 import { getMessagesApi, reactMessageApi, editMessageApi, deleteMessageApi } from '../api';
 import { UserAvatar } from '../../../components/shared/UserAvatar';
 import { ConfirmModal } from '../../../components/shared/ConfirmModal';
+import { format, isSameDay, isToday, isValid } from 'date-fns';
 import {
   Loader2,
   Check,
@@ -24,6 +26,7 @@ import { toast } from 'sonner';
 
 interface MessageListProps {
   conversationId: string;
+  recentlySeen: ReadonlyMap<string, unknown>;
 }
 
 const EMOJI_LIST = ['❤️', '👍', '😂', '😮', '😢', '🙏'];
@@ -35,21 +38,19 @@ const formatCallDurationText = (seconds?: number) => {
   return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
 };
 
-export const MessageList = ({ conversationId }: MessageListProps) => {
-  const { user } = useAuthStore();
+export const MessageList = ({ conversationId, recentlySeen }: MessageListProps) => {
+  const { user, sessionVersion } = useAuthStore();
   const { initCall } = useWebRTC();
   const {
     messages,
     activeConversation,
     typingUsers,
-    setMessages,
     prependOlderMessages,
     updateSingleMessageInStore,
     cursors,
     hasMoreMap,
   } = useChatStore();
 
-  const [isLoading, setIsLoading] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editText, setEditText] = useState('');
@@ -65,32 +66,12 @@ export const MessageList = ({ conversationId }: MessageListProps) => {
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
-  const currentMessages = messages[conversationId] || [];
+  const isLoading = messages[conversationId] === undefined;
+  const currentMessages = messages[conversationId] ?? [];
   const nextCursor = cursors[conversationId] ?? null;
   const hasMore = hasMoreMap[conversationId] ?? false;
-
-  const fetchInitialMessages = async () => {
-    try {
-      setIsLoading(true);
-      const res = await getMessagesApi(conversationId);
-      setMessages(
-        conversationId,
-        res.data.messages,
-        res.data.nextCursor,
-        res.data.hasMore
-      );
-    } catch (err) {
-      console.error('Lỗi khi tải danh sách tin nhắn:', err);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (!messages[conversationId]) {
-      fetchInitialMessages();
-    }
-  }, [conversationId]);
+  const canApply = () => useAuthStore.getState().sessionVersion === sessionVersion &&
+    useChatStore.getState().activeConversation?._id === conversationId;
 
   // Tự động đóng bảng Emoji reaction hoặc hủy chỉnh sửa khi click ra ngoài khoảng trống
   useEffect(() => {
@@ -129,6 +110,7 @@ export const MessageList = ({ conversationId }: MessageListProps) => {
         const oldScrollHeight = container.scrollHeight;
 
         const res = await getMessagesApi(conversationId, nextCursor);
+        if (!canApply()) return;
         prependOlderMessages(
           conversationId,
           res.data.messages,
@@ -154,9 +136,10 @@ export const MessageList = ({ conversationId }: MessageListProps) => {
     try {
       setActiveReactionPickerId(null);
       const res = await reactMessageApi(messageId, emoji);
+      if (!canApply()) return;
       updateSingleMessageInStore(conversationId, res.data.message);
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Lỗi khi thả cảm xúc');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Lỗi khi thả cảm xúc'));
     }
   };
 
@@ -164,11 +147,12 @@ export const MessageList = ({ conversationId }: MessageListProps) => {
     if (!editText.trim()) return;
     try {
       const res = await editMessageApi(messageId, editText.trim());
+      if (!canApply()) return;
       updateSingleMessageInStore(conversationId, res.data.message);
       setEditingMessageId(null);
       toast.success('Đã chỉnh sửa tin nhắn');
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Chỉnh sửa thất bại');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Chỉnh sửa thất bại'));
     }
   };
 
@@ -180,11 +164,12 @@ export const MessageList = ({ conversationId }: MessageListProps) => {
     try {
       setIsDeleting(true);
       const res = await deleteMessageApi(deletingMessageId);
+      if (!canApply()) return;
       updateSingleMessageInStore(conversationId, res.data.message);
       toast.success('Đã thu hồi tin nhắn');
       setDeletingMessageId(null);
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Thu hồi thất bại');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Thu hồi thất bại'));
     } finally {
       setIsDeleting(false);
     }
@@ -194,7 +179,7 @@ export const MessageList = ({ conversationId }: MessageListProps) => {
     try {
       const date = new Date(dateString);
       return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    } catch (e) {
+    } catch {
       return '';
     }
   };
@@ -220,7 +205,7 @@ export const MessageList = ({ conversationId }: MessageListProps) => {
       <div
         ref={messagesContainerRef}
         onScroll={handleScroll}
-        className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 bg-background select-none"
+        className="flex-1 overflow-y-auto space-y-5 bg-background px-4 py-5 sm:px-6"
       >
         {isLoadingMore && (
           <div className="flex justify-center py-2">
@@ -233,7 +218,7 @@ export const MessageList = ({ conversationId }: MessageListProps) => {
             Chưa có tin nhắn nào. Hãy bắt đầu cuộc trò chuyện!
           </div>
         ) : (
-          currentMessages.map((msg) => {
+          currentMessages.map((msg, index) => {
             const senderId =
               typeof msg.sender === 'object' && msg.sender !== null
                 ? msg.sender._id
@@ -257,29 +242,38 @@ export const MessageList = ({ conversationId }: MessageListProps) => {
             });
 
             const isEditing = editingMessageId === msg._id;
+            const date = new Date(msg.createdAt);
+            const previous = currentMessages[index - 1];
+            const showDate = isValid(date) && (!previous || !isSameDay(date, new Date(previous.createdAt)));
 
             return (
+              <Fragment key={msg._id}>
+              {showDate && (
+                <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
+                  <span aria-hidden="true" className="h-px flex-1 bg-border" />
+                  <time dateTime={msg.createdAt} className="rounded-full border border-border bg-secondary px-2.5 py-0.5">
+                    {isToday(date) ? 'Hôm nay, ' : ''}{format(date, 'dd/MM')}
+                  </time>
+                  <span aria-hidden="true" className="h-px flex-1 bg-border" />
+                </div>
+              )}
               <div
-                key={msg._id}
-                className={`group relative flex gap-2.5 max-w-[85%] sm:max-w-[75%] ${
+                className={`group relative flex w-fit max-w-[92%] gap-2.5 sm:max-w-[72%] ${
                   isSender ? 'ml-auto flex-row-reverse' : 'mr-auto'
                 }`}
               >
-                {!isSender && (
-                  <UserAvatar
-                    fullName={senderFullName}
-                    avatar={senderAvatar}
-                    size="sm"
-                    className="mt-1"
-                  />
-                )}
+                <UserAvatar
+                  fullName={senderFullName || (isSender ? user?.fullName : undefined)}
+                  avatar={senderAvatar || (isSender ? user?.avatar : undefined)}
+                  size="sm"
+                  className="mt-0.5"
+                />
 
                 <div className={`space-y-1 min-w-0 flex flex-col ${isSender ? 'items-end' : 'items-start'}`}>
-                  {!isSender && activeConversation?.isGroup && (
-                    <span className="text-[11px] font-bold text-muted-foreground pl-1 block">
-                      {senderFullName}
-                    </span>
-                  )}
+                  <div className={`flex items-center gap-2 text-xs ${isSender ? 'flex-row-reverse' : ''}`}>
+                    <span className="font-semibold">{senderFullName || (isSender ? user?.fullName : '')}</span>
+                    <span className="font-mono text-[10px] text-muted-foreground">{formatTimeSafely(msg.createdAt)}</span>
+                  </div>
 
                   <div className="relative group/bubble max-w-full">
                     {!msg.isDeleted && (
@@ -356,8 +350,8 @@ export const MessageList = ({ conversationId }: MessageListProps) => {
                           : msg.type === 'call'
                           ? 'bg-transparent p-0 shadow-none border-none'
                           : isSender
-                          ? 'bg-primary text-primary-foreground rounded-tr-none'
-                          : 'bg-card border border-border/80 text-foreground rounded-tl-none'
+                          ? 'bg-primary text-primary-foreground'
+                          : 'bg-secondary border border-border text-foreground'
                       }`}
                     >
                       {msg.isDeleted ? (
@@ -491,7 +485,7 @@ export const MessageList = ({ conversationId }: MessageListProps) => {
                             <p className="whitespace-pre-wrap break-words">{msg.content}</p>
                           )}
 
-                          <div
+                          {(isSender || msg.isEdited) && <div
                             className={`text-[10px] mt-1 flex items-center justify-end gap-1.5 font-medium ${
                               isSender
                                 ? 'text-primary-foreground/80'
@@ -499,7 +493,6 @@ export const MessageList = ({ conversationId }: MessageListProps) => {
                             }`}
                           >
                             {msg.isEdited && <span>(đã chỉnh sửa)</span>}
-                            <span>{formatTimeSafely(msg.createdAt)}</span>
 
                             {isSender && (
                               <span title={isSeenByOthers ? 'Đã xem' : 'Đã gửi'}>
@@ -510,11 +503,15 @@ export const MessageList = ({ conversationId }: MessageListProps) => {
                                 )}
                               </span>
                             )}
-                          </div>
+                          </div>}
                         </>
                       )}
                     </div>
                   </div>
+
+                  {isSender && !msg.isDeleted && msg.type !== 'call' && recentlySeen.has(msg._id) && (
+                    <span className="self-end pt-0.5 pr-1 text-[11px] text-muted-foreground">Seen</span>
+                  )}
 
                   {Object.keys(reactionsMap).length > 0 && (
                     <div className={`flex items-center gap-1 pt-0.5 ${isSender ? 'justify-end' : 'justify-start'}`}>
@@ -533,6 +530,7 @@ export const MessageList = ({ conversationId }: MessageListProps) => {
                   )}
                   </div>
               </div>
+              </Fragment>
             );
           })
         )}
@@ -566,7 +564,7 @@ export const MessageList = ({ conversationId }: MessageListProps) => {
       {previewImageUrl && (
         <div
           onClick={() => setPreviewImageUrl(null)}
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex cursor-pointer items-center justify-center p-4 animate-in fade-in duration-200"
         >
           <button
             onClick={() => setPreviewImageUrl(null)}

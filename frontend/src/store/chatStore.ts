@@ -108,7 +108,7 @@ export const useChatStore = create<ChatState>((set) => ({
       const exists = state.conversations.some((c) => c._id === updatedConv._id);
       let newConversations: ConversationItem[];
 
-      const isPopulatedMembers = (members?: any[]) =>
+      const isPopulatedMembers = (members?: unknown[]) =>
         Array.isArray(members) &&
         members.length > 0 &&
         typeof members[0] === 'object' &&
@@ -156,11 +156,21 @@ export const useChatStore = create<ChatState>((set) => ({
     }),
 
   removeConversationFromStore: (conversationId) =>
-    set((state) => ({
-      conversations: state.conversations.filter((c) => c._id !== conversationId),
-      activeConversation:
-        state.activeConversation?._id === conversationId ? null : state.activeConversation,
-    })),
+    set((state) => {
+      const messages = { ...state.messages };
+      const typingUsers = { ...state.typingUsers };
+      const cursors = { ...state.cursors };
+      const hasMoreMap = { ...state.hasMoreMap };
+      delete messages[conversationId];
+      delete typingUsers[conversationId];
+      delete cursors[conversationId];
+      delete hasMoreMap[conversationId];
+      return {
+        messages, typingUsers, cursors, hasMoreMap,
+        conversations: state.conversations.filter((conversation) => conversation._id !== conversationId),
+        activeConversation: state.activeConversation?._id === conversationId ? null : state.activeConversation,
+      };
+    }),
 
   markAsReadInStore: (conversationId, userId) =>
     set((state) => ({
@@ -186,7 +196,7 @@ export const useChatStore = create<ChatState>((set) => ({
       if (!currentMsgs) return state;
 
       const updated = currentMsgs.map((msg) => {
-        if (!messageIds || messageIds.length === 0 || messageIds.includes(msg._id)) {
+        if (!messageIds || messageIds.includes(msg._id)) {
           const currentSeen = msg.seenBy || [];
           if (!currentSeen.includes(userId)) {
             return { ...msg, seenBy: [...currentSeen, userId] };
@@ -241,7 +251,7 @@ export const useChatStore = create<ChatState>((set) => ({
 
   updateUserPresenceInChat: (userId, isOnline, lastSeenAt) =>
     set((state) => {
-      const updateMember = (m: any) => {
+      const updateMember = (m: ConversationItem['members'][number]) => {
         if (typeof m === 'object' && m !== null && m._id === userId) {
           return {
             ...m,

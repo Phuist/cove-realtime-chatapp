@@ -21,6 +21,7 @@
   --color-chart-3: var(--chart-3);
   --color-chart-2: var(--chart-2);
   --color-chart-1: var(--chart-1);
+  --color-surface: var(--surface);
   --color-success: var(--success);
   --color-ring: var(--ring);
   --color-input: var(--input);
@@ -51,94 +52,113 @@
 }
 
 :root {
-  --background: #ffffff;
-  --foreground: #111827;
-  --card: #ffffff;
-  --card-foreground: #111827;
-  --popover: #ffffff;
-  --popover-foreground: #111827;
-  --primary: #00a884;
-  --primary-foreground: #ffffff;
-  --secondary: #ededed;
-  --secondary-foreground: #111827;
-  --muted: #f3f4f6;
-  --muted-foreground: #6b7280;
-  --accent: #f3f4f6;
-  --accent-foreground: #111827;
-  --destructive: #e11d48;
-  --destructive-foreground: #ffffff;
-  --border: #e5e7eb;
-  --input: #e5e7eb;
-  --success: #22c55e;
-  --ring: #00a884;
-  --chart-1: #00a884;
-  --chart-2: #6b7280;
-  --chart-3: #111827;
-  --chart-4: #f3f4f6;
-  --chart-5: #e11d48;
+  --background: #f3f5e8;
+  --foreground: #17231a;
+  --primary: #789575;
+  --primary-foreground: #09170d;
+  --surface: #e5e8b5;
+  --muted-foreground: #465848;
+  --border: #d5dcc9;
+  --success: #216b60;
+  --destructive: #b42318;
+  --destructive-foreground: #fff;
+  --card: var(--background);
+  --card-foreground: var(--foreground);
+  --popover: var(--background);
+  --popover-foreground: var(--foreground);
+  --secondary: color-mix(in srgb, var(--surface) 44%, var(--background));
+  --secondary-foreground: var(--foreground);
+  --muted: var(--secondary);
+  --accent: color-mix(in srgb, var(--primary) 19%, var(--background));
+  --accent-foreground: var(--foreground);
+  --input: var(--border);
+  --ring: var(--success);
   --radius: 0.5rem;
-  --sidebar: #f3f4f6;
-  --sidebar-foreground: #111827;
-  --sidebar-primary: #00a884;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #ededed;
-  --sidebar-accent-foreground: #111827;
-  --sidebar-border: #e5e7eb;
-  --sidebar-ring: #00a884;
-
-  /* Emerald Glow Radial Background Stop Colors */
-  --emerald-glow-from: #ffffff;
-  --emerald-glow-to: #10b981;
+  --chart-1: var(--primary);
+  --chart-2: var(--muted-foreground);
+  --chart-3: var(--foreground);
+  --chart-4: var(--surface);
+  --chart-5: var(--destructive);
+  --sidebar: var(--secondary);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
 }
 
 .dark {
-  --background: #0b141a;
-  --foreground: #e9edef;
-  --card: #111b21;
-  --card-foreground: #e9edef;
-  --popover: #111b21;
-  --popover-foreground: #e9edef;
-  --primary: #00a884;
-  --primary-foreground: #052e24;
-  --secondary: #202c33;
-  --secondary-foreground: #e9edef;
-  --muted: #1f2c33;
-  --muted-foreground: #8696a0;
-  --accent: #1f2c33;
-  --accent-foreground: #e9edef;
-  --destructive: #f87171;
-  --destructive-foreground: #0b141a;
-  --border: #2a3942;
-  --input: #2a3942;
-  --success: #22c55e;
-  --ring: #00a884;
-  --chart-1: #00a884;
-  --chart-2: #8696a0;
-  --chart-3: #e9edef;
-  --chart-4: #1f2c33;
-  --chart-5: #f87171;
-  --sidebar: #1f2c33;
-  --sidebar-foreground: #e9edef;
-  --sidebar-primary: #00a884;
-  --sidebar-primary-foreground: #052e24;
-  --sidebar-accent: #202c33;
-  --sidebar-accent-foreground: #e9edef;
-  --sidebar-border: #2a3942;
-  --sidebar-ring: #00a884;
-
-  /* Emerald Glow Radial Background Stop Colors (Dark Mode) */
-  --emerald-glow-from: #0b141a;
-  --emerald-glow-to: #064e3b;
+  --background: #1c1e1b;
+  --foreground: #eef0e7;
+  --primary: #e5e8b5;
+  --primary-foreground: #09170d;
+  --surface: #30342b;
+  --muted-foreground: #b7bcaf;
+  --border: #3e4338;
+  --success: #a4cca9;
+  --destructive: #ff9b8f;
+  --destructive-foreground: #281c17;
+  --card: #252823;
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --secondary: #292d26;
+  --secondary-foreground: var(--foreground);
+  --muted: var(--secondary);
+  --accent: #383e2f;
+  --accent-foreground: var(--foreground);
+  --input: #6d7365;
+  --ring: var(--primary);
+  --radius: 0.5rem;
+  --chart-1: var(--primary);
+  --chart-2: var(--muted-foreground);
+  --chart-3: var(--foreground);
+  --chart-4: var(--surface);
+  --chart-5: var(--destructive);
+  --sidebar: #222520;
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
 }
 
-@utility bg-emerald-glow {
-  background-image: radial-gradient(125% 125% at 50% 90%, var(--emerald-glow-from) 40%, var(--emerald-glow-to) 100%);
-  background-size: 100% 100%;
+.cove-auth {
+  background-color: color-mix(in srgb, var(--primary) 12%, var(--secondary));
+}
+
+.dark .cove-auth {
+  background-color: var(--background);
+}
+
+@media (max-height: 680px) {
+  .cove-auth-register > :is(header, main, footer) {
+    padding-block: 0.25rem;
+  }
+
+  .cove-register-card {
+    padding-block: 0.75rem;
+  }
+}
+
+.cove-composer:focus-within {
+  border-color: var(--ring);
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
+  }
+  :where(
+    button, a[href], summary, select,
+    input:is([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"]),
+    [role="button"], [role="tab"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="switch"]
+  ):not(:disabled, [aria-disabled="true"], [data-disabled]) {
+    cursor: pointer;
   }
   body {
     @apply bg-background text-foreground;

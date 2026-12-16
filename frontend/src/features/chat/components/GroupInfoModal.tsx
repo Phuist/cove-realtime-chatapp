@@ -1,3 +1,4 @@
+import { getApiErrorMessage } from '../../../lib/apiError';
 import { useState } from 'react';
 import { X, Users, UserPlus, LogOut, Trash2, Edit2, Check, Shield, Loader2, Upload } from 'lucide-react';
 import { useAuthStore } from '../../../store/authStore';
@@ -31,6 +32,11 @@ export const GroupInfoModal = ({ isOpen, onClose, conversation }: GroupInfoModal
   const [isAddingMembers, setIsAddingMembers] = useState(false);
   const [selectedFriendIds, setSelectedFriendIds] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<{
+    targetUserId: string;
+    targetName: string;
+    isSelf: boolean;
+  } | null>(null);
 
   if (!isOpen) return null;
 
@@ -59,8 +65,8 @@ export const GroupInfoModal = ({ isOpen, onClose, conversation }: GroupInfoModal
       updateConversation(res.data.conversation);
       setIsEditingName(false);
       toast.success('Đã cập nhật tên nhóm thành công!');
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Cập nhật tên nhóm thất bại');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Cập nhật tên nhóm thất bại'));
     } finally {
       setIsSubmitting(false);
     }
@@ -76,18 +82,12 @@ export const GroupInfoModal = ({ isOpen, onClose, conversation }: GroupInfoModal
       setSelectedFriendIds([]);
       setIsAddingMembers(false);
       toast.success('Đã thêm thành viên thành công!');
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Thêm thành viên thất bại');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Thêm thành viên thất bại'));
     } finally {
       setIsSubmitting(false);
     }
   };
-
-  const [confirmAction, setConfirmAction] = useState<{
-    targetUserId: string;
-    targetName: string;
-    isSelf: boolean;
-  } | null>(null);
 
   const handleRemoveMemberClick = (targetUserId: string, targetName: string) => {
     const isSelf = targetUserId === user?._id;
@@ -110,8 +110,8 @@ export const GroupInfoModal = ({ isOpen, onClose, conversation }: GroupInfoModal
         updateConversation(res.data.conversation);
         toast.success(`Đã xóa ${targetName} khỏi nhóm`);
       }
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Thao tác thất bại');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Thao tác thất bại'));
     } finally {
       setIsSubmitting(false);
       setConfirmAction(null);
@@ -141,8 +141,8 @@ export const GroupInfoModal = ({ isOpen, onClose, conversation }: GroupInfoModal
       });
       updateConversation(res.data.conversation);
       toast.success('Đã cập nhật ảnh đại diện nhóm!', { id: toastId });
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Cập nhật ảnh nhóm thất bại', { id: toastId });
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Cập nhật ảnh nhóm thất bại'), { id: toastId });
     } finally {
       setIsSubmitting(false);
       e.target.value = '';

@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { isAxiosError } from 'axios';
+import { useOutletContext } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
 import { useChatStore } from '../store/chatStore';
-import { ConversationList } from '../features/chat/components/ConversationList';
 import { ChatHeader } from '../features/chat/components/ChatHeader';
 import { MessageList } from '../features/chat/components/MessageList';
 import { MessageInput } from '../features/chat/components/MessageInput';
-import { FriendsModal } from '../features/friends/components/FriendsModal';
 import {
   getConversationsApi,
   getMessagesApi,
@@ -14,13 +14,17 @@ import {
   type ConversationItem,
 } from '../features/chat/api';
 import { getSocket } from '../lib/socket';
-import { MessageSquare, Lock } from 'lucide-react';
+import { getApiErrorMessage } from '../lib/apiError';
+import { MessagesSquare } from 'lucide-react';
 import { toast } from 'sonner';
 
+const seenLabelDurationMs = 5_000;
+
 export const ChatAppPage = () => {
-  const { user } = useAuthStore();
+  const { user, sessionVersion } = useAuthStore();
+  const [recentlySeen, setRecentlySeen] = useState<ReadonlyMap<string, symbol>>(() => new Map());
   const {
-    activeConversation,
+    activeConversation: selectedConversation,
     setConversations,
     setMessages,
     addMessage,
@@ -31,77 +35,79 @@ export const ChatAppPage = () => {
     removeConversationFromStore,
     setTypingUser,
   } = useChatStore();
+  const userId = user?._id;
+  const activeConversation = selectedConversation?.members?.some((member) => member?._id === userId)
+    ? selectedConversation : null;
+  const isCurrentSession = useCallback(() => useAuthStore.getState().sessionVersion === sessionVersion, [sessionVersion]);
 
-  const [isFriendsOpen, setIsFriendsOpen] = useState(false);
+  const { openFriends } = useOutletContext<{ openFriends: () => void }>();
 
-  // Fetch initial conversations list
   useEffect(() => {
-    loadConversations();
-  }, []);
+    if (!userId) return;
+    let cancelled = false;
+    const isCurrent = () => !cancelled && isCurrentSession();
+    void getConversationsApi()
+      .then(({ data }) => {
+        if (!isCurrent()) return;
+        const allowed = data.conversations.filter((conversation) =>
+          conversation.members?.some((member) => member?._id === userId));
+        const current = useChatStore.getState().activeConversation;
+        if (current && !allowed.some((conversation) => conversation._id === current._id)) {
+          removeConversationFromStore(current._id);
+        }
+        setConversations(allowed);
+      })
+      .catch((error) => { if (isCurrent()) console.error('Lỗi khi tải cuộc trò chuyện:', error); });
+    return () => { cancelled = true; };
+  }, [isCurrentSession, removeConversationFromStore, setConversations, userId]);
 
-  const loadConversations = async () => {
-    try {
-      const res = await getConversationsApi();
-      setConversations(res.data.conversations);
-    } catch (err) {
-      console.error('Lỗi khi tải cuộc trò chuyện:', err);
-    }
-  };
-
-  // When active conversation changes: fetch its messages & join socket room & mark as read
+  const conversationId = activeConversation?._id;
   useEffect(() => {
-    if (!activeConversation) return;
+    if (!conversationId || !userId) return;
 
-    const convId = activeConversation._id;
+    let cancelled = false;
+    const canApply = () => !cancelled && isCurrentSession() &&
+      useChatStore.getState().activeConversation?._id === conversationId;
+    void getMessagesApi(conversationId)
+      .then(({ data }) => {
+        if (canApply()) setMessages(conversationId, data.messages, data.nextCursor, data.hasMore);
+      })
+      .catch((error) => {
+        if (!canApply()) return;
+        if (isAxiosError(error) && [403, 404].includes(error.response?.status ?? 0)) {
+          removeConversationFromStore(conversationId);
+        } else if (!useChatStore.getState().messages[conversationId]) {
+          setMessages(conversationId, [], null, false);
+        }
+        toast.error(getApiErrorMessage(error, 'Lỗi khi tải lịch sử tin nhắn'));
+      });
 
-    // Load initial messages for active conversation
-    loadActiveMessages(convId);
-
-    // Socket join room & mark as read
     const socket = getSocket();
-    if (socket) {
-      socket.emit('conversation:join', { conversationId: convId });
-    }
+    const join = () => socket?.emit('conversation:join', { conversationId });
+    if (socket?.connected) join();
+    socket?.on('connect', join);
 
-    // Mark as read if user has unread messages
-    const unreadCount = activeConversation.unreadCount
-      ? activeConversation.unreadCount[user?._id || ''] || 0
-      : 0;
-
-    if (user && unreadCount > 0) {
-      markConversationAsReadApi(convId)
-        .then(() => {
-          markAsReadInStore(convId, user._id);
-        })
-        .catch(console.error);
+    const unread = useChatStore.getState().activeConversation?.unreadCount?.[userId] ?? 0;
+    if (unread > 0) {
+      void markConversationAsReadApi(conversationId)
+        .then(() => { if (canApply()) markAsReadInStore(conversationId, userId); })
+        .catch((error) => { if (canApply()) console.error(error); });
     }
 
     return () => {
-      if (socket) {
-        socket.emit('conversation:leave', { conversationId: convId });
-      }
+      cancelled = true;
+      socket?.off('connect', join);
+      if (socket?.connected) socket.emit('conversation:leave', { conversationId });
     };
-  }, [activeConversation?._id]);
-
-  const loadActiveMessages = async (convId: string) => {
-    try {
-      const res = await getMessagesApi(convId);
-      setMessages(
-        convId,
-        res.data.messages,
-        res.data.nextCursor,
-        res.data.hasMore
-      );
-    } catch (err: any) {
-      console.error('Lỗi khi tải tin nhắn:', err);
-      toast.error(err.response?.data?.message || 'Lỗi khi tải lịch sử tin nhắn');
-    }
-  };
+  }, [conversationId, isCurrentSession, markAsReadInStore, removeConversationFromStore, setMessages, userId]);
 
   // Global Socket Listeners for Realtime Messaging
   useEffect(() => {
     const socket = getSocket();
     if (!socket) return;
+    const seenTimers = new Set<number>();
+    const canAccess = (id: string) => isCurrentSession() &&
+      useChatStore.getState().conversations.some((conversation) => conversation._id === id);
 
     const handleNewMessage = ({
       message,
@@ -110,15 +116,14 @@ export const ChatAppPage = () => {
       message: MessageItem;
       conversation: ConversationItem;
     }) => {
+      if (!isCurrentSession() || !conversation?.members?.some((member) => member?._id === userId)) return;
       addMessage(message.conversation, message);
-      if (conversation) {
-        updateConversation(conversation);
-      }
+      updateConversation(conversation);
 
       // Automatically mark read if this conversation is currently open
-      if (activeConversation?._id === message.conversation && user) {
+      if (useChatStore.getState().activeConversation?._id === message.conversation && userId) {
         markConversationAsReadApi(message.conversation)
-          .then(() => markAsReadInStore(message.conversation, user._id))
+          .then(() => { if (isCurrentSession()) markAsReadInStore(message.conversation, userId); })
           .catch(console.error);
       }
     };
@@ -130,6 +135,7 @@ export const ChatAppPage = () => {
       conversation: ConversationItem;
       message?: MessageItem;
     }) => {
+      if (!isCurrentSession() || !conversation?.members?.some((member) => member?._id === userId)) return;
       updateConversation(conversation);
       if (message) {
         addMessage(conversation._id, message);
@@ -137,6 +143,7 @@ export const ChatAppPage = () => {
     };
 
     const handleConversationRemove = ({ conversationId }: { conversationId: string }) => {
+      if (!isCurrentSession()) return;
       removeConversationFromStore(conversationId);
       toast.info('Bạn đã không còn ở trong cuộc trò chuyện này');
     };
@@ -150,19 +157,45 @@ export const ChatAppPage = () => {
       userId: string;
       updatedMessageIds?: string[];
     }) => {
+      if (!canAccess(conversationId)) return;
+
+      const recentIds = new Set(seenUserId !== userId ? updatedMessageIds : undefined);
+      for (const message of useChatStore.getState().messages[conversationId] ?? []) {
+        if (message.seenBy?.includes(seenUserId)) recentIds.delete(message._id);
+      }
       markMessageSeenInStore(conversationId, seenUserId, updatedMessageIds);
+      if (recentIds.size === 0) return;
+
+      const receipt = Symbol();
+      setRecentlySeen((current) => {
+        const next = new Map(current);
+        for (const id of recentIds) next.set(id, receipt);
+        return next;
+      });
+
+      const timer = window.setTimeout(() => {
+        seenTimers.delete(timer);
+        setRecentlySeen((current) => {
+          const next = new Map(current);
+          for (const id of recentIds) {
+            if (next.get(id) === receipt) next.delete(id);
+          }
+          return next;
+        });
+      }, seenLabelDurationMs);
+      seenTimers.add(timer);
     };
 
     const handleMessageReact = ({ message }: { message: MessageItem }) => {
-      updateSingleMessageInStore(message.conversation, message);
+      if (canAccess(message.conversation)) updateSingleMessageInStore(message.conversation, message);
     };
 
     const handleMessageEdit = ({ message }: { message: MessageItem }) => {
-      updateSingleMessageInStore(message.conversation, message);
+      if (canAccess(message.conversation)) updateSingleMessageInStore(message.conversation, message);
     };
 
     const handleMessageDelete = ({ message }: { message: MessageItem }) => {
-      updateSingleMessageInStore(message.conversation, message);
+      if (canAccess(message.conversation)) updateSingleMessageInStore(message.conversation, message);
     };
 
     const handleTypingStart = ({
@@ -172,7 +205,7 @@ export const ChatAppPage = () => {
       conversationId: string;
       userId: string;
     }) => {
-      setTypingUser(conversationId, userId, true);
+      if (canAccess(conversationId)) setTypingUser(conversationId, userId, true);
     };
 
     const handleTypingStop = ({
@@ -182,7 +215,7 @@ export const ChatAppPage = () => {
       conversationId: string;
       userId: string;
     }) => {
-      setTypingUser(conversationId, userId, false);
+      if (canAccess(conversationId)) setTypingUser(conversationId, userId, false);
     };
 
     socket.on('message:new', handleNewMessage);
@@ -196,6 +229,7 @@ export const ChatAppPage = () => {
     socket.on('typing:stop', handleTypingStop);
 
     return () => {
+      for (const timer of seenTimers) window.clearTimeout(timer);
       socket.off('message:new', handleNewMessage);
       socket.off('conversation:update', handleConversationUpdate);
       socket.off('conversation:remove', handleConversationRemove);
@@ -207,8 +241,8 @@ export const ChatAppPage = () => {
       socket.off('typing:stop', handleTypingStop);
     };
   }, [
-    activeConversation?._id,
-    user?._id,
+    userId,
+    isCurrentSession,
     addMessage,
     updateConversation,
     updateSingleMessageInStore,
@@ -219,51 +253,35 @@ export const ChatAppPage = () => {
   ]);
 
   return (
-    <div className="flex-1 flex h-full overflow-hidden">
-      {/* Sidebar: Conversation List */}
-      <ConversationList onOpenFriendsModal={() => setIsFriendsOpen(true)} />
-
-      {/* Main Chat Area */}
-      <div className="flex-1 flex flex-col h-full bg-background min-w-0">
+      <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-background">
         {activeConversation ? (
           <>
-            <ChatHeader conversation={activeConversation} />
-            <MessageList conversationId={activeConversation._id} />
-            <MessageInput conversationId={activeConversation._id} />
+              <ChatHeader key={`header-${activeConversation._id}`} conversation={activeConversation} />
+              <MessageList key={`list-${activeConversation._id}`} conversationId={activeConversation._id} recentlySeen={recentlySeen} />
+              <MessageInput key={`input-${activeConversation._id}`} conversationId={activeConversation._id} />
           </>
         ) : (
           /* Empty Chat State */
           <div className="flex-1 flex flex-col items-center justify-center text-center p-8 bg-muted/10 select-none space-y-4">
             <div className="w-20 h-20 rounded-full bg-primary/10 text-primary flex items-center justify-center shadow-inner">
-              <MessageSquare className="w-10 h-10" />
+              <MessagesSquare className="w-10 h-10 text-foreground" />
             </div>
 
             <div className="space-y-1.5 max-w-sm">
               <h2 className="text-2xl font-bold tracking-tight text-foreground">
-                WhatsApp Web
+                Chọn một cuộc trò chuyện
               </h2>
-              <p className="text-sm text-muted-foreground leading-relaxed">
-                Gửi và nhận tin nhắn thời gian thực mà không cần giữ điện thoại kết nối internet.
-              </p>
             </div>
 
             <button
-              onClick={() => setIsFriendsOpen(true)}
+              onClick={openFriends}
               className="px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-all shadow-sm"
             >
               + Bắt đầu trò chuyện với Bạn bè
             </button>
 
-            <div className="pt-12 text-[11px] text-muted-foreground/60 flex items-center gap-1.5">
-              <Lock className="w-3.5 h-3.5" />
-              <span>Tin nhắn được bảo mật riêng tư</span>
-            </div>
           </div>
         )}
-      </div>
-
-      {/* Friends Modal */}
-      <FriendsModal isOpen={isFriendsOpen} onClose={() => setIsFriendsOpen(false)} />
-    </div>
+      </main>
   );
 };

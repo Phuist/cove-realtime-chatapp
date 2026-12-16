@@ -4,6 +4,7 @@ import {
   refreshAccessToken,
   logoutUser,
   getCurrentUser,
+  isUsernameAvailable,
 } from '../services/auth.service.js';
 import { registerSchema, loginSchema } from '../validators/auth.validator.js';
 import { ApiResponse } from '../utils/apiResponse.js';
@@ -13,6 +14,19 @@ const COOKIE_OPTIONS = {
   secure: process.env.NODE_ENV === 'production',
   sameSite: 'lax',
   maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+};
+
+const usernameAvailabilitySchema = registerSchema.pick({ username: true });
+
+export const checkUsernameAvailability = async (req, res, next) => {
+  try {
+    const { username } = usernameAvailabilitySchema.parse(req.query);
+    const available = await isUsernameAvailable(username);
+    res.set('Cache-Control', 'no-store');
+    return res.status(200).json(new ApiResponse(200, { available }));
+  } catch (error) {
+    next(error);
+  }
 };
 
 export const register = async (req, res, next) => {

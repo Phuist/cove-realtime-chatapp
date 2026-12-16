@@ -1,3 +1,4 @@
+import { getApiErrorMessage } from '../../../lib/apiError';
 import { useState, useEffect } from 'react';
 import {
   X,
@@ -12,9 +13,8 @@ import {
 } from 'lucide-react';
 import { useFriendStore } from '../../../store/friendStore';
 import { useChatStore } from '../../../store/chatStore';
+import { useAuthStore } from '../../../store/authStore';
 import {
-  getFriendsApi,
-  getFriendRequestsApi,
   sendFriendRequestApi,
   acceptFriendRequestApi,
   declineFriendRequestApi,
@@ -29,109 +29,97 @@ import { toast } from 'sonner';
 interface FriendsModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onRefresh: () => void;
+  initialTab?: 'friends' | 'requests';
 }
 
-export const FriendsModal = ({ isOpen, onClose }: FriendsModalProps) => {
-  const [activeTab, setActiveTab] = useState<'friends' | 'requests' | 'search'>('friends');
+export const FriendsModal = ({ isOpen, onClose, onRefresh, initialTab = 'friends' }: FriendsModalProps) => {
+  const [activeTab, setActiveTab] = useState<'friends' | 'requests' | 'search'>(initialTab);
   const [searchQuery, setSearchQuery] = useState('');
   const [friendSearch, setFriendSearch] = useState('');
+  const usernameQuery = searchQuery.trim().replace(/^@/, '').toLowerCase();
+  const friendUsernameQuery = friendSearch.trim().replace(/^@/, '').toLowerCase();
 
   const {
     friends,
     receivedRequests,
     sentRequests,
     searchResults,
-    setFriends,
-    setReceivedRequests,
-    setSentRequests,
     setSearchResults,
     removeReceivedRequest,
   } = useFriendStore();
 
-  // Fetch friends and requests when modal opens
   useEffect(() => {
-    if (isOpen) {
-      loadFriendsAndRequests();
-    }
-  }, [isOpen]);
-
-  const loadFriendsAndRequests = async () => {
-    try {
-      const [friendsRes, reqsRes] = await Promise.all([
-        getFriendsApi(),
-        getFriendRequestsApi(),
-      ]);
-      setFriends(friendsRes.data.friends);
-      setReceivedRequests(reqsRes.data.receivedRequests);
-      setSentRequests(reqsRes.data.sentRequests);
-    } catch (err: any) {
-      toast.error('Không thể tải dữ liệu bạn bè');
-    }
-  };
+    if (isOpen) onRefresh();
+  }, [isOpen, onRefresh]);
 
   // Search users API call
   useEffect(() => {
-    if (activeTab !== 'search') return;
+    if (activeTab !== 'search' || !usernameQuery) return;
 
+    let cancelled = false;
     const timer = setTimeout(async () => {
-      if (!searchQuery.trim()) {
-        setSearchResults([]);
-        return;
-      }
       try {
-        const res = await searchUsersApi(searchQuery);
-        setSearchResults(res.data.users);
-      } catch (err) {
-        console.error('Lỗi tìm kiếm user:', err);
+        const res = await searchUsersApi(usernameQuery);
+        if (!cancelled) setSearchResults(res.data.users);
+      } catch {
+        if (!cancelled) {
+          setSearchResults([]);
+          toast.error('Không thể tìm kiếm theo username');
+        }
       }
     }, 300);
 
-    return () => clearTimeout(timer);
-  }, [searchQuery, activeTab]);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [usernameQuery, activeTab, setSearchResults]);
 
   const handleSendRequest = async (userId: string) => {
+    const session = useAuthStore.getState().sessionVersion;
     try {
       const res = await sendFriendRequestApi(userId);
+      if (useAuthStore.getState().sessionVersion !== session) return;
       toast.success(res.message || 'Đã gửi lời mời kết bạn');
-      // Reload requests
-      const reqsRes = await getFriendRequestsApi();
-      setReceivedRequests(reqsRes.data.receivedRequests);
-      setSentRequests(reqsRes.data.sentRequests);
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Lỗi khi gửi lời mời kết bạn');
+      onRefresh();
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Lỗi khi gửi lời mời kết bạn'));
     }
   };
 
   const handleAcceptRequest = async (requestId: string) => {
+    const session = useAuthStore.getState().sessionVersion;
     try {
       await acceptFriendRequestApi(requestId);
+      if (useAuthStore.getState().sessionVersion !== session) return;
       toast.success('Đã chấp nhận lời mời kết bạn!');
       removeReceivedRequest(requestId);
-      // Reload friends list
-      const friendsRes = await getFriendsApi();
-      setFriends(friendsRes.data.friends);
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Lỗi khi chấp nhận lời mời');
+      onRefresh();
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Lỗi khi chấp nhận lời mời'));
     }
   };
 
   const handleDeclineRequest = async (requestId: string) => {
+    const session = useAuthStore.getState().sessionVersion;
     try {
       await declineFriendRequestApi(requestId);
+      if (useAuthStore.getState().sessionVersion !== session) return;
       toast.info('Đã từ chối lời mời');
       removeReceivedRequest(requestId);
-    } catch (err: any) {
+      onRefresh();
+    } catch {
       toast.error('Lỗi khi từ chối lời mời');
     }
   };
 
   if (!isOpen) return null;
 
-  const filteredFriends = friends.filter(
-    (f) =>
-      f.fullName.toLowerCase().includes(friendSearch.toLowerCase()) ||
-      f.username.toLowerCase().includes(friendSearch.toLowerCase())
-  );
+  const filteredFriends = friends.filter((friend) => friend.username.toLowerCase().includes(friendUsernameQuery));
+  const visibleSearchResults = usernameQuery
+    ? searchResults.filter((user) => user.username.toLowerCase().includes(usernameQuery))
+    : [];
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
@@ -201,7 +189,8 @@ export const FriendsModal = ({ isOpen, onClose }: FriendsModalProps) => {
                 <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   type="text"
-                  placeholder="Lọc danh sách bạn bè..."
+                  aria-label="Lọc bạn bè theo username"
+                  placeholder="Lọc theo @username..."
                   value={friendSearch}
                   onChange={(e) => setFriendSearch(e.target.value)}
                   className="pl-9"
@@ -247,12 +236,14 @@ export const FriendsModal = ({ isOpen, onClose }: FriendsModalProps) => {
                         size="sm"
                         className="h-8 text-xs bg-primary hover:bg-primary/90"
                         onClick={async () => {
+                          const session = useAuthStore.getState().sessionVersion;
                           try {
                             const res = await getOrCreateDirectConversationApi(friend._id);
+                            if (useAuthStore.getState().sessionVersion !== session) return;
                             useChatStore.getState().setActiveConversation(res.data.conversation);
                             useChatStore.getState().updateConversation(res.data.conversation);
                             onClose();
-                          } catch (err) {
+                          } catch {
                             toast.error('Lỗi khi mở cuộc trò chuyện');
                           }
                         }}
@@ -374,7 +365,8 @@ export const FriendsModal = ({ isOpen, onClose }: FriendsModalProps) => {
                 <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   type="text"
-                  placeholder="Nhập tên tài khoản, họ tên hoặc email..."
+                  aria-label="Tìm người dùng theo username"
+                  placeholder="Nhập @username..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="pl-9"
@@ -382,18 +374,18 @@ export const FriendsModal = ({ isOpen, onClose }: FriendsModalProps) => {
                 />
               </div>
 
-              {searchResults.length === 0 ? (
+              {visibleSearchResults.length === 0 ? (
                 <div className="text-center py-10 space-y-2">
                   <Search className="w-10 h-10 mx-auto text-muted-foreground/40" />
                   <p className="text-sm text-muted-foreground">
-                    {searchQuery.trim()
-                      ? 'Không tìm thấy người dùng nào'
-                      : 'Nhập thông tin người dùng để tìm kiếm'}
+                    {usernameQuery
+                      ? 'Không tìm thấy username phù hợp'
+                      : 'Nhập username của người bạn muốn tìm'}
                   </p>
                 </div>
               ) : (
                 <div className="divide-y divide-border/50">
-                  {searchResults.map((user) => {
+                  {visibleSearchResults.map((user) => {
                     const isFriend = friends.some((f) => f._id === user._id);
                     const isSent = sentRequests.some((r) => r.receiver._id === user._id);
                     const isReceived = receivedRequests.some((r) => r.sender._id === user._id);

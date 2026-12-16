@@ -1,241 +1,174 @@
-import { useState, useEffect } from 'react';
-import { X, User as UserIcon, Loader2, Save, Upload } from 'lucide-react';
-import { useAuthStore } from '../../../store/authStore';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { isAxiosError } from 'axios';
+import { Camera, Loader2, X } from 'lucide-react';
+import { Dialog } from 'radix-ui';
+import { toast } from 'sonner';
+import { useAuthStore, type User } from '../../../store/authStore';
 import { updateProfileApi } from '../../user/api';
 import { uploadFileApi } from '../../chat/api';
 import { UserAvatar } from '../../../components/shared/UserAvatar';
 import { Button } from '../../../components/ui/button';
 import { Input } from '../../../components/ui/input';
 import { Label } from '../../../components/ui/label';
-import { toast } from 'sonner';
 
 interface ProfileModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
-const PRESET_AVATARS = [
-  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80',
-];
+const MAX_AVATAR_SIZE = 25 * 1024 * 1024;
 
 export const ProfileModal = ({ isOpen, onClose }: ProfileModalProps) => {
-  const { user, setUser } = useAuthStore();
-  const [fullName, setFullName] = useState('');
-  const [avatar, setAvatar] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const user = useAuthStore((state) => state.user);
+  return isOpen && user ? <ProfileEditor key={user._id} user={user} onClose={onClose} /> : null;
+};
+
+function ProfileEditor({ user, onClose }: { user: User; onClose: () => void }) {
+  const setUser = useAuthStore((state) => state.setUser);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [firstWord, ...rest] = user.fullName.trim().split(/\s+/);
+  const initialFamilyName = user.familyName ?? (rest.length ? firstWord : '');
+  const initialGivenName = user.givenName ?? (rest.length ? rest.join(' ') : firstWord);
+  const [familyName, setFamilyName] = useState(initialFamilyName);
+  const [givenName, setGivenName] = useState(initialGivenName);
+  const [avatar, setAvatar] = useState(user.avatar ?? '');
+  const [pendingImage, setPendingImage] = useState<{ file: File; preview: string } | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const previewUrl = pendingImage?.preview ?? avatar;
+  const family = familyName.trim();
+  const given = givenName.trim();
+  const nameChanged = family !== initialFamilyName || given !== initialGivenName;
+  const name = nameChanged ? [family, given].filter(Boolean).join(' ') : user.fullName;
+  const hasChanges = Boolean(pendingImage) || avatar !== (user.avatar ?? '') || nameChanged;
 
   useEffect(() => {
-    if (user) {
-      setFullName(user.fullName || '');
-      setAvatar(user.avatar || '');
-    }
-  }, [user, isOpen]);
+    const preview = pendingImage?.preview;
+    return () => {
+      if (preview) URL.revokeObjectURL(preview);
+    };
+  }, [pendingImage]);
 
-  if (!isOpen || !user) return null;
-
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const selectImage = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
     if (!file) return;
-
     if (!file.type.startsWith('image/')) {
-      toast.error('Vui lòng chọn tập tin ảnh hợp lệ (PNG, JPG, WebP...)');
+      toast.error('Vui lòng chọn một tệp ảnh');
       return;
     }
-
-    if (file.size > 25 * 1024 * 1024) {
-      toast.error('Dung lượng ảnh tối đa 25MB');
+    if (file.size > MAX_AVATAR_SIZE) {
+      toast.error('Ảnh đại diện tối đa 25 MB');
       return;
     }
-
-    setUploadingAvatar(true);
-    const toastId = toast.loading('Đang tải ảnh lên hệ thống...');
-    try {
-      const res = await uploadFileApi(file);
-      setAvatar(res.data.url);
-      toast.success('Đã tải ảnh đại diện lên thành công!', { id: toastId });
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Lỗi khi tải ảnh lên', { id: toastId });
-    } finally {
-      setUploadingAvatar(false);
-      e.target.value = '';
-    }
+    setPendingImage({ file, preview: URL.createObjectURL(file) });
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!fullName.trim()) {
-      toast.error('Họ và tên không được để trống');
-      return;
-    }
-
-    setLoading(true);
+  const saveProfile = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!given || !hasChanges || isSaving) return;
+    setIsSaving(true);
     try {
-      const res = await updateProfileApi({ fullName, avatar });
-      setUser(res.data.user);
-      toast.success('Đã cập nhật thông tin cá nhân!');
+      let savedAvatar = avatar;
+      if (pendingImage) {
+        const { data } = await uploadFileApi(pendingImage.file);
+        savedAvatar = data.url;
+        setAvatar(savedAvatar);
+        setPendingImage(null);
+      }
+      const nameFields = nameChanged ? { fullName: name, familyName: family, givenName: given } : {};
+      const { data } = await updateProfileApi({ ...nameFields, avatar: savedAvatar });
+      setUser(data.user);
+      toast.success('Đã cập nhật hồ sơ');
       onClose();
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Lỗi khi cập nhật hồ sơ');
+    } catch (error) {
+      toast.error(isAxiosError(error) ? error.response?.data?.message || 'Không thể lưu hồ sơ' : 'Không thể lưu hồ sơ');
     } finally {
-      setLoading(false);
+      setIsSaving(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="w-full max-w-md bg-card border border-border rounded-2xl shadow-2xl overflow-hidden flex flex-col">
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-muted/30">
-          <div className="flex items-center gap-2">
-            <UserIcon className="w-5 h-5 text-primary" />
-            <h2 className="text-lg font-bold text-foreground">Hồ sơ cá nhân</h2>
-          </div>
-          <button
-            onClick={onClose}
-            className="w-8 h-8 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+    <Dialog.Root open onOpenChange={(open) => { if (!open && !isSaving) onClose(); }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/40" />
+        <Dialog.Content aria-describedby={undefined}
+          className="fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[540px] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-border bg-card text-card-foreground shadow-lg">
+          <header className="flex shrink-0 items-center justify-between gap-4 px-5 pt-4 pb-2 sm:px-6">
+            <Dialog.Title className="text-xl font-semibold tracking-tight">Hồ sơ cá nhân</Dialog.Title>
+            <Dialog.Close asChild>
+              <Button type="button" variant="ghost" size="icon" aria-label="Đóng hồ sơ" disabled={isSaving}>
+                <X aria-hidden="true" />
+              </Button>
+            </Dialog.Close>
+          </header>
 
-        {/* Content Form */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-6">
-          {/* Avatar Preview & File Selection */}
-          <div className="flex flex-col items-center gap-3">
-            <div className="relative group">
-              <UserAvatar fullName={fullName} avatar={avatar} size="xl" />
-              <label
-                htmlFor="profile-avatar-upload"
-                className="absolute inset-0 bg-black/40 rounded-full flex items-center justify-center text-white opacity-0 group-hover:opacity-100 cursor-pointer transition-opacity"
-                title="Tải ảnh mới từ máy"
-              >
-                <Upload className="w-6 h-6" />
-              </label>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <label
-                htmlFor="profile-avatar-upload"
-                className={`cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 text-xs font-semibold transition-colors ${
-                  uploadingAvatar ? 'opacity-50 pointer-events-none' : ''
-                }`}
-              >
-                {uploadingAvatar ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Upload className="w-3.5 h-3.5" />
-                )}
-                <span>{uploadingAvatar ? 'Đang tải lên...' : 'Tải ảnh từ thiết bị'}</span>
-                <input
-                  id="profile-avatar-upload"
-                  type="file"
-                  accept="image/*"
-                  onChange={handleFileChange}
-                  disabled={uploadingAvatar}
-                  className="hidden"
-                />
-              </label>
-
-              {avatar && (
-                <button
-                  type="button"
-                  onClick={() => setAvatar('')}
-                  className="text-xs text-muted-foreground hover:text-destructive transition-colors"
-                >
-                  Xóa ảnh
-                </button>
-              )}
-            </div>
-
-            {/* Presets option */}
-            <div className="flex flex-col items-center gap-1 pt-1">
-              <span className="text-[11px] text-muted-foreground">Hoặc chọn ảnh có sẵn:</span>
-              <div className="flex items-center gap-2 pt-1">
-                {PRESET_AVATARS.map((url, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => setAvatar(url)}
-                    className={`w-8 h-8 rounded-full overflow-hidden border-2 transition-all ${
-                      avatar === url ? 'border-primary scale-110' : 'border-transparent opacity-70 hover:opacity-100'
-                    }`}
-                  >
-                    <img src={url} alt={`Preset ${idx}`} className="w-full h-full object-cover" />
-                  </button>
-                ))}
+          <form onSubmit={saveProfile} className="flex min-h-0 flex-col">
+            <div className="space-y-5 overflow-y-auto px-5 pt-2 pb-5 sm:px-6">
+              <div className="flex min-h-36 items-center gap-4 rounded-xl border border-border bg-linear-to-br from-surface to-accent px-4 py-5 sm:gap-5 sm:px-5">
+                <div className="relative shrink-0 self-center">
+                  <UserAvatar fullName={name || user.fullName} avatar={previewUrl} size="xl"
+                    className="size-16 rounded-full bg-card ring-2 ring-card sm:size-20 [&>div]:text-foreground" />
+                  <Button type="button" variant="outline" size="icon-sm" disabled={isSaving}
+                    aria-label={previewUrl ? 'Đổi ảnh đại diện' : 'Chọn ảnh đại diện'}
+                    title="Ảnh đại diện · tối đa 25 MB"
+                    className="absolute -right-1.5 -bottom-1.5 rounded-full bg-card"
+                    onClick={() => fileInput.current?.click()}>
+                    <Camera aria-hidden="true" />
+                  </Button>
+                  <input ref={fileInput} type="file" accept="image/*" className="hidden" aria-label="Chọn tệp ảnh đại diện"
+                    disabled={isSaving} onChange={selectImage} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="break-words text-lg leading-snug font-semibold tracking-tight sm:text-2xl">{name || user.fullName}</p>
+                  <p className="mt-0.5 break-all text-sm text-muted-foreground">@{user.username}</p>
+                  {pendingImage && <p className="mt-1 break-all text-xs text-muted-foreground">{pendingImage.file.name}</p>}
+                  {previewUrl && (
+                    <button type="button" disabled={isSaving} className="mt-1.5 rounded-sm text-xs text-muted-foreground underline underline-offset-2 hover:text-destructive focus-visible:outline-2 focus-visible:outline-ring"
+                      onClick={() => { setPendingImage(null); setAvatar(''); }}>
+                      Xóa ảnh
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-          </div>
 
-          <div className="space-y-4">
-            {/* Full Name */}
-            <div className="space-y-1.5">
-              <Label htmlFor="fullName">Họ và tên</Label>
-              <Input
-                id="fullName"
-                type="text"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                placeholder="Nhập họ và tên..."
-                required
-              />
-            </div>
-
-            {/* Avatar URL */}
-            <div className="space-y-1.5">
-              <Label htmlFor="avatar">Đường dẫn ảnh đại diện (URL)</Label>
-              <Input
-                id="avatar"
-                type="text"
-                value={avatar}
-                onChange={(e) => setAvatar(e.target.value)}
-                placeholder="https://example.com/avatar.jpg"
-              />
+              <section aria-labelledby="profile-details" className="rounded-xl border border-border p-4">
+                <h2 id="profile-details" className="text-sm font-semibold">Thông tin cá nhân</h2>
+                <div className="mt-4 grid grid-cols-2 gap-4">
+                  <div className="min-w-0 space-y-1.5">
+                    <Label htmlFor="profile-family-name">Họ</Label>
+                    <Input id="profile-family-name" autoComplete="family-name" value={familyName}
+                      onChange={(event) => setFamilyName(event.target.value)} disabled={isSaving} />
+                  </div>
+                  <div className="min-w-0 space-y-1.5">
+                    <Label htmlFor="profile-given-name">Tên</Label>
+                    <Input id="profile-given-name" autoComplete="given-name" value={givenName}
+                      onChange={(event) => setGivenName(event.target.value)} disabled={isSaving} required />
+                  </div>
+                  <div className="col-span-2 min-w-0 space-y-1.5 sm:col-span-1">
+                    <Label htmlFor="profile-username">Tên người dùng</Label>
+                    <Input id="profile-username" className="h-10 bg-muted text-muted-foreground" value={user.username} readOnly />
+                  </div>
+                  <div className="col-span-2 min-w-0 space-y-1.5 sm:col-span-1">
+                    <Label htmlFor="profile-email">Email</Label>
+                    <Input id="profile-email" type="email" className="h-10 bg-muted text-muted-foreground"
+                      value={user.email ?? ''} placeholder="Chưa cập nhật" readOnly />
+                  </div>
+                </div>
+              </section>
             </div>
 
-            {/* Read-only fields */}
-            <div className="grid grid-cols-2 gap-3 pt-2">
-              <div className="space-y-1">
-                <Label className="text-muted-foreground text-[11px]">Tên tài khoản</Label>
-                <p className="text-xs font-semibold text-foreground bg-muted/40 p-2 rounded-md border border-border/50">
-                  @{user.username}
-                </p>
-              </div>
-              <div className="space-y-1">
-                <Label className="text-muted-foreground text-[11px]">Email</Label>
-                <p className="text-xs font-semibold text-foreground bg-muted/40 p-2 rounded-md border border-border/50 truncate">
-                  {user.email || 'Chưa cập nhật'}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Action Button */}
-          <div className="flex items-center justify-end gap-3 pt-2">
-            <Button type="button" variant="outline" onClick={onClose} disabled={loading}>
-              Hủy
-            </Button>
-            <Button type="submit" disabled={loading}>
-              {loading ? (
-                <>
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Đang lưu...
-                </>
-              ) : (
-                <>
-                  <Save className="w-4 h-4 mr-2" />
-                  Lưu thay đổi
-                </>
-              )}
-            </Button>
-          </div>
-        </form>
-      </div>
-    </div>
+            <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-border px-5 py-3 sm:px-6">
+              <Button type="submit" disabled={isSaving || !hasChanges || !given}>
+                {isSaving && <Loader2 className="animate-spin" aria-hidden="true" />}
+                {isSaving ? 'Đang lưu…' : 'Lưu thay đổi'}
+              </Button>
+              <Dialog.Close asChild>
+                <Button type="button" variant="ghost" disabled={isSaving}>Hủy</Button>
+              </Dialog.Close>
+            </footer>
+          </form>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
-};
+}
