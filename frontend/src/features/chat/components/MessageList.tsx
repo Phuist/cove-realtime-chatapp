@@ -23,6 +23,7 @@ import {
   Check as CheckIcon,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useMediaUrl } from '../../../lib/useMediaUrl';
 
 interface MessageListProps {
   conversationId: string;
@@ -442,43 +443,9 @@ export const MessageList = ({ conversationId, recentlySeen }: MessageListProps) 
                         </div>
                       ) : (
                         <>
-                          {msg.type === 'image' && msg.mediaUrl && (
-                            <div className="mb-2 overflow-hidden rounded-xl border border-black/10 max-w-[300px] sm:max-w-[360px]">
-                              <img
-                                src={msg.mediaUrl}
-                                alt="Attachment"
-                                onClick={() => setPreviewImageUrl(msg.mediaUrl || null)}
-                                className="max-h-72 w-full object-cover cursor-pointer hover:opacity-95 transition-opacity rounded-xl"
-                              />
-                            </div>
-                          )}
-
-                          {msg.type === 'file' && msg.mediaUrl && (
-                            <div className="mb-2 p-2.5 rounded-xl bg-black/10 dark:bg-white/10 flex items-center justify-between gap-3 border border-black/10">
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                <div className="p-2 rounded-lg bg-card text-primary flex-shrink-0">
-                                  <FileText className="w-5 h-5" />
-                                </div>
-                                <div className="min-w-0">
-                                  <p className="font-semibold text-xs truncate">
-                                    {msg.fileName || 'Tập tin'}
-                                  </p>
-                                  <p className="text-[11px] opacity-80">
-                                    {formatFileSize(msg.fileSize)}
-                                  </p>
-                                </div>
-                              </div>
-                              <a
-                                href={msg.mediaUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                download={msg.fileName}
-                                className="p-2 rounded-lg hover:bg-black/10 dark:hover:bg-white/10 transition-colors flex-shrink-0"
-                                title="Tải xuống"
-                              >
-                                <Download className="w-4 h-4" />
-                              </a>
-                            </div>
+                          {(msg.type === 'image' || msg.type === 'file') && (
+                            <MessageAttachment type={msg.type} reference={msg.mediaUrl} fileName={msg.fileName}
+                              sizeLabel={formatFileSize(msg.fileSize)} onPreview={setPreviewImageUrl} />
                           )}
 
                           {msg.content && (
@@ -595,3 +562,34 @@ export const MessageList = ({ conversationId, recentlySeen }: MessageListProps) 
     </>
   );
 };
+function MessageAttachment({ type, reference, fileName, sizeLabel, onPreview }: {
+  type: 'image' | 'file';
+  reference?: string;
+  fileName?: string;
+  sizeLabel: string;
+  onPreview: (url: string) => void;
+}) {
+  const { url, loading, failed } = useMediaUrl(reference);
+  if (loading) return <p className="text-xs">Đang tải tệp đính kèm…</p>;
+  if (!url || failed) return <p className="text-xs">{reference ? 'Không thể mở tệp đính kèm' : 'Tệp đính kèm đã được gỡ'}</p>;
+
+  if (type === 'image') {
+    return (
+      <button type="button" onClick={() => onPreview(url)} className="mb-2 block max-w-[360px] overflow-hidden rounded-xl">
+        <img src={url} alt={fileName || 'Ảnh đính kèm'} className="max-h-72 w-full object-cover" />
+      </button>
+    );
+  }
+  return (
+    <a href={url} download={fileName} target="_blank" rel="noreferrer"
+      className="mb-2 flex min-w-0 items-center gap-3 rounded-xl border border-black/10 bg-black/10 p-2.5"
+      title="Tải xuống">
+      <FileText className="size-5 shrink-0" aria-hidden="true" />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-xs font-semibold">{fileName || 'Tập tin'}</span>
+        <span className="text-[11px] opacity-80">{sizeLabel}</span>
+      </span>
+      <Download className="size-4 shrink-0" aria-hidden="true" />
+    </a>
+  );
+}

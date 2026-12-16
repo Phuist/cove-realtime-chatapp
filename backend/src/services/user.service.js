@@ -1,6 +1,7 @@
 import { User } from '../models/user.model.js';
 import { ApiError } from '../utils/apiError.js';
 import { getProfileName } from '../utils/profileName.js';
+import { requireOwnedMedia } from './media.service.js';
 
 export const getUserProfile = async (userId) => {
   const user = await User.findById(userId);
@@ -18,7 +19,10 @@ export const updateUserProfile = async (userId, { fullName, familyName, givenNam
     fields.fullName = fullName.trim();
     updates.$unset = { familyName: 1, givenName: 1 };
   }
-  if (avatar !== undefined) fields.avatar = avatar;
+  if (avatar !== undefined) {
+    if (avatar !== '') await requireOwnedMedia(avatar, userId, 'avatar');
+    fields.avatar = avatar;
+  }
 
   const user = await User.findByIdAndUpdate(userId, updates, {
     new: true,

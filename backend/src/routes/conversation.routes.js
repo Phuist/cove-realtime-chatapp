@@ -77,7 +77,7 @@ router.get('/:id/messages', getMessages);
  * @route   POST /api/conversations/:id/messages
  * @desc    Gửi tin nhắn mới qua HTTP REST API (Khuyến nghị dùng Socket event "message:send" trên Mobile để có trải nghiệm realtime tốt hơn)
  * @param   id - ID của cuộc trò chuyện
- * @body    { content?: string, type: 'text'|'image'|'file', mediaUrl?: string, fileName?: string, fileSize?: number }
+ * @body    { content?: string, type: 'text'|'image'|'file', mediaUrl?: string }
  */
 router.post('/:id/messages', sendMessage);
 
