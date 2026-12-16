@@ -1,215 +1,114 @@
 import { useState } from 'react';
-import { Search, MessageSquarePlus, Users } from 'lucide-react';
-import { useAuthStore } from '../../../store/authStore';
+import { Hash, Plus, Search, UserPlus } from 'lucide-react';
+import { toast } from 'sonner';
+import { useAuthStore, type User } from '../../../store/authStore';
 import { useChatStore } from '../../../store/chatStore';
+import { useFriendStore } from '../../../store/friendStore';
 import { UserAvatar } from '../../../components/shared/UserAvatar';
-import { Input } from '../../../components/ui/input';
+import { getOrCreateDirectConversationApi, type ConversationItem } from '../api';
 import { CreateGroupModal } from './CreateGroupModal';
-import type { ConversationItem } from '../api';
-import { format, isToday } from 'date-fns';
 
-interface ConversationListProps {
-  onOpenFriendsModal: () => void;
-}
+export const ConversationList = ({ onOpenFriendsModal }: { onOpenFriendsModal: () => void }) => {
+  const userId = useAuthStore((state) => state.user?._id);
+  const { conversations, activeConversation, setActiveConversation, updateConversation } = useChatStore();
+  const friends = useFriendStore((state) => state.friends);
+  const [query, setQuery] = useState('');
+  const [creatingGroup, setCreatingGroup] = useState(false);
+  const [openingFriend, setOpeningFriend] = useState<string | null>(null);
+  const search = query.trim().toLocaleLowerCase('vi');
+  const matches = (...values: (string | undefined)[]) =>
+    values.some((value) => value?.toLocaleLowerCase('vi').includes(search));
 
-export const ConversationList = ({ onOpenFriendsModal }: ConversationListProps) => {
-  const { user } = useAuthStore();
-  const { conversations, activeConversation, setActiveConversation } = useChatStore();
-  const [searchQuery, setSearchQuery] = useState('');
-  const [isCreateGroupOpen, setIsCreateGroupOpen] = useState(false);
+  const direct = new Map<string, { person: User; conversation?: ConversationItem }>();
+  for (const conversation of conversations) {
+    if (conversation.isGroup) continue;
+    const person = conversation.members.find((member) => member?._id && member._id !== userId);
+    if (person && !direct.has(person._id)) direct.set(person._id, { person, conversation });
+  }
+  for (const friend of friends) {
+    direct.set(friend._id, { ...direct.get(friend._id), person: friend });
+  }
 
-  const formatMessageTime = (dateString?: string) => {
-    if (!dateString) return '';
+  const groups = conversations.filter((conversation) => conversation.isGroup && matches(conversation.groupName || 'Nhóm trò chuyện'));
+  const usernameQuery = search.replace(/^@/, '');
+  const contacts = [...direct.values()].filter(({ person }) => person.username.toLowerCase().includes(usernameQuery));
+  const isSelected = (conversation?: ConversationItem) => Boolean(conversation && activeConversation?._id === conversation._id);
+  const unread = (conversation?: ConversationItem) => userId ? conversation?.unreadCount?.[userId] ?? 0 : 0;
+  const badge = (count: number) => count > 0 && (
+    <span className="ml-auto shrink-0 rounded-full bg-success px-1.5 py-0.5 text-[10px] font-semibold text-background">
+      {count > 99 ? '99+' : count}
+    </span>
+  );
+  const row = (selected: boolean) => `flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring ${selected ? 'bg-accent font-semibold' : ''}`;
+
+  const openContact = async (person: User, conversation?: ConversationItem) => {
+    if (conversation) {
+      setActiveConversation(conversation);
+      return;
+    }
+    setOpeningFriend(person._id);
+    const session = useAuthStore.getState().sessionVersion;
     try {
-      const date = new Date(dateString);
-      if (isNaN(date.getTime())) return '';
-      if (isToday(date)) {
-        return format(date, 'HH:mm');
-      }
-      return format(date, 'dd/MM');
-    } catch (e) {
-      return '';
+      const { data } = await getOrCreateDirectConversationApi(person._id);
+      if (useAuthStore.getState().sessionVersion !== session) return;
+      updateConversation(data.conversation);
+      setActiveConversation(data.conversation);
+    } catch {
+      toast.error('Không thể mở cuộc trò chuyện');
+    } finally {
+      setOpeningFriend(null);
     }
   };
-
-  const getOtherMember = (conv: ConversationItem) => {
-    if (!user || !Array.isArray(conv.members)) return null;
-    const friend = conv.members.find(
-      (m) => typeof m === 'object' && m !== null && m._id !== user._id
-    );
-    return typeof friend === 'object' && friend !== null ? friend : null;
-  };
-
-  const filteredConversations = conversations.filter((conv) => {
-    const q = searchQuery.toLowerCase();
-    if (conv.isGroup) {
-      return conv.groupName ? conv.groupName.toLowerCase().includes(q) : true;
-    }
-    const friend = getOtherMember(conv);
-    if (!friend || !friend.fullName) return false;
-    return (
-      (friend.fullName && friend.fullName.toLowerCase().includes(q)) ||
-      (friend.username && friend.username.toLowerCase().includes(q))
-    );
-  });
 
   return (
-    <div className="w-80 sm:w-96 flex-none bg-background border-r border-border flex flex-col h-full select-none">
-      {/* Header Bar */}
-      <div className="p-4 border-b border-border bg-muted/20 flex items-center justify-between">
-        <h1 className="text-xl font-bold tracking-tight text-foreground">Trò chuyện</h1>
-        <div className="flex items-center gap-1">
-          <button
-            onClick={() => setIsCreateGroupOpen(true)}
-            className="p-2 rounded-full hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
-            title="Tạo nhóm chat mới"
-          >
-            <Users className="w-5 h-5 text-primary" />
-          </button>
-          <button
-            onClick={onOpenFriendsModal}
-            className="p-2 rounded-full hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
-            title="Tạo cuộc trò chuyện mới từ Danh bạ"
-          >
-            <MessageSquarePlus className="w-5 h-5" />
-          </button>
+    <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+      <label className="flex items-center gap-2 rounded-lg border border-border bg-background px-3 focus-within:border-ring">
+        <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <input value={query} onChange={(event) => setQuery(event.target.value)}
+          aria-label="Tìm nhóm hoặc bạn bè theo username" placeholder="Tìm nhóm hoặc @username..."
+          className="min-w-0 flex-1 bg-transparent py-2.5 text-xs outline-none placeholder:text-muted-foreground" />
+      </label>
+
+      <section className="mt-4" aria-labelledby="cove-groups">
+        <div className="mb-1 flex items-center justify-between px-2">
+          <h2 id="cove-groups" className="text-[11px] font-semibold uppercase text-muted-foreground">Nhóm chat</h2>
+          <button type="button" aria-label="Tạo nhóm" title="Tạo nhóm" onClick={() => setCreatingGroup(true)}
+            className="rounded-md p-1.5 hover:bg-accent"><Plus className="size-4" /></button>
         </div>
-      </div>
+        {groups.map((conversation) => (
+          <button key={conversation._id} type="button" aria-current={isSelected(conversation) || undefined}
+            onClick={() => setActiveConversation(conversation)} className={row(isSelected(conversation))}>
+            <Hash className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <span className="truncate">{conversation.groupName || 'Nhóm trò chuyện'}</span>
+            {badge(unread(conversation))}
+          </button>
+        ))}
+        {!groups.length && <p className="px-2.5 py-2 text-xs text-muted-foreground">{search ? 'Không tìm thấy nhóm' : 'Chưa có nhóm chat'}</p>}
+      </section>
 
-      {/* Search Bar */}
-      <div className="p-3 border-b border-border/60">
-        <div className="relative">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            type="text"
-            placeholder="Tìm kiếm cuộc trò chuyện hoặc nhóm..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-9 bg-muted/40 h-9 text-xs"
-          />
+      <section className="mt-4" aria-labelledby="cove-friends">
+        <div className="mb-1 flex items-center justify-between px-2">
+          <h2 id="cove-friends" className="text-[11px] font-semibold uppercase text-muted-foreground">Bạn bè</h2>
+          <button type="button" aria-label="Danh bạ và kết bạn" title="Danh bạ và kết bạn" onClick={onOpenFriendsModal}
+            className="rounded-md p-1.5 hover:bg-accent"><UserPlus className="size-4" /></button>
         </div>
-      </div>
-
-      {/* Conversation List */}
-      <div className="flex-1 overflow-y-auto divide-y divide-border/30">
-        {filteredConversations.length === 0 ? (
-          <div className="text-center py-12 px-4 space-y-3">
-            <p className="text-sm text-muted-foreground">
-              {searchQuery ? 'Không tìm thấy cuộc trò chuyện' : 'Chưa có cuộc trò chuyện nào'}
-            </p>
-            <div className="flex items-center justify-center gap-3">
-              <button
-                onClick={onOpenFriendsModal}
-                className="text-xs font-semibold text-primary hover:underline"
-              >
-                + Nhắn tin bạn bè
-              </button>
-              <span className="text-muted-foreground/40 text-xs">•</span>
-              <button
-                onClick={() => setIsCreateGroupOpen(true)}
-                className="text-xs font-semibold text-primary hover:underline"
-              >
-                + Tạo nhóm
-              </button>
-            </div>
-          </div>
-        ) : (
-          filteredConversations.map((conv) => {
-            const isActive = activeConversation?._id === conv._id;
-            const unread = conv.unreadCount && user ? conv.unreadCount[user._id] || 0 : 0;
-            const lastMsg = conv.lastMessage;
-
-            const titleName = conv.isGroup
-              ? conv.groupName || 'Nhóm trò chuyện'
-              : getOtherMember(conv)?.fullName || 'Người dùng';
-
-            const friend = !conv.isGroup ? getOtherMember(conv) : null;
-
-            return (
-              <div
-                key={conv._id}
-                onClick={() => setActiveConversation(conv)}
-                className={`p-3.5 flex items-center gap-3 cursor-pointer transition-colors ${
-                  isActive
-                    ? 'bg-primary/10 border-l-4 border-primary'
-                    : 'hover:bg-muted/50'
-                }`}
-              >
-                {conv.isGroup ? (
-                  conv.groupAvatar ? (
-                    <img
-                      src={conv.groupAvatar}
-                      alt={titleName}
-                      className="w-12 h-12 rounded-full object-cover border border-primary/20 flex-shrink-0"
-                    />
-                  ) : (
-                    <div className="w-12 h-12 rounded-full bg-primary/15 text-primary flex items-center justify-center font-bold text-base shadow-inner flex-shrink-0 border border-primary/20">
-                      <Users className="w-6 h-6" />
-                    </div>
-                  )
-                ) : (
-                  <UserAvatar
-                    fullName={friend?.fullName}
-                    avatar={friend?.avatar}
-                    isOnline={friend?.isOnline}
-                    showStatus
-                    size="lg"
-                  />
-                )}
-
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between mb-1">
-                    <h3 className="text-sm font-semibold text-foreground truncate">
-                      {titleName}
-                    </h3>
-                    {lastMsg && (
-                      <span className="text-[11px] text-muted-foreground font-normal">
-                        {formatMessageTime(lastMsg.createdAt || conv.updatedAt)}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex items-center justify-between gap-1">
-                    <p
-                      className={`text-xs truncate ${
-                        unread > 0
-                          ? 'font-bold text-foreground'
-                          : 'text-muted-foreground'
-                      }`}
-                    >
-                      {lastMsg ? (
-                        lastMsg.sender?._id === user?._id ? (
-                          `Bạn: ${lastMsg.content}`
-                        ) : conv.isGroup && lastMsg.sender?.fullName ? (
-                          `${lastMsg.sender.fullName}: ${lastMsg.content}`
-                        ) : (
-                          lastMsg.content
-                        )
-                      ) : (
-                        <span className="italic text-muted-foreground/70">
-                          Bắt đầu trò chuyện
-                        </span>
-                      )}
-                    </p>
-
-                    {unread > 0 && (
-                      <span className="ml-1 px-1.5 py-0.5 text-[10px] font-bold bg-primary text-primary-foreground rounded-full flex-shrink-0">
-                        {unread > 99 ? '99+' : unread}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-            );
-          })
-        )}
-      </div>
-
-      {/* Modal create group */}
-      <CreateGroupModal
-        isOpen={isCreateGroupOpen}
-        onClose={() => setIsCreateGroupOpen(false)}
-      />
+        {contacts.map(({ person, conversation }) => (
+          <button key={person._id} type="button" aria-current={isSelected(conversation) || undefined}
+            disabled={openingFriend === person._id} onClick={() => void openContact(person, conversation)}
+            className={row(isSelected(conversation))}>
+            <UserAvatar size="sm" fullName={person.fullName} avatar={person.avatar} showStatus isOnline={person.isOnline} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-medium">{person.fullName}</span>
+              <span className="block truncate text-[11px] font-normal text-muted-foreground">
+                {conversation?.lastMessage?.content || (person.isOnline ? 'Đang hoạt động' : 'Ngoại tuyến')}
+              </span>
+            </span>
+            {badge(unread(conversation))}
+          </button>
+        ))}
+        {!contacts.length && <p className="px-2.5 py-2 text-xs text-muted-foreground">{usernameQuery ? 'Không tìm thấy username phù hợp' : 'Chưa có bạn bè'}</p>}
+      </section>
+      <CreateGroupModal isOpen={creatingGroup} onClose={() => setCreatingGroup(false)} />
     </div>
   );
 };

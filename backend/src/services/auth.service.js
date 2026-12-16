@@ -2,6 +2,16 @@ import jwt from 'jsonwebtoken';
 import { User } from '../models/user.model.js';
 import { env } from '../config/env.js';
 import { ApiError } from '../utils/apiError.js';
+import { getProfileName } from '../utils/profileName.js';
+
+const usernameTaken = () => {
+  const message = 'Tên tài khoản đã tồn tại, vui lòng chọn tên khác';
+  return new ApiError(409, message, [{ field: 'username', message }]);
+};
+
+const emailTaken = () => new ApiError(409, 'Email đã được sử dụng, vui lòng chọn email khác');
+
+export const isUsernameAvailable = async (username) => !(await User.exists({ username }));
 
 export const generateTokens = (userId) => {
   const accessToken = jwt.sign({ userId }, env.ACCESS_TOKEN_SECRET, {
@@ -15,36 +25,31 @@ export const generateTokens = (userId) => {
   return { accessToken, refreshToken };
 };
 
-export const registerUser = async ({ fullName, email, username, password }) => {
+export const registerUser = async ({ familyName, givenName, email, username, password }) => {
+  const name = getProfileName({ familyName, givenName });
   const existingUser = await User.findOne({
     $or: [{ username }, { email }],
   });
   if (existingUser) {
     if (existingUser.username === username) {
-      throw new ApiError(409, 'Tên tài khoản đã tồn tại, vui lòng chọn tên khác');
+      throw usernameTaken();
     }
-    throw new ApiError(409, 'Email đã được sử dụng, vui lòng chọn email khác');
+    throw emailTaken();
   }
 
-  const user = await User.create({
-    fullName,
-    email,
-    username,
-    password,
-  });
-
-  return user;
+  try {
+    return await User.create({ ...name, email, username, password });
+  } catch (error) {
+    if (error?.code === 11000 && error.keyPattern?.username) throw usernameTaken();
+    if (error?.code === 11000 && error.keyPattern?.email) throw emailTaken();
+    throw error;
+  }
 };
 
-export const loginUser = async ({ username, password }) => {
-  const user = await User.findOne({ username });
-  if (!user) {
-    throw new ApiError(401, 'Sai tên tài khoản hoặc mật khẩu');
-  }
-
-  const isPasswordValid = await user.comparePassword(password);
-  if (!isPasswordValid) {
-    throw new ApiError(401, 'Sai tên tài khoản hoặc mật khẩu');
+export const loginUser = async ({ email, password }) => {
+  const user = await User.findOne({ email });
+  if (!user || !(await user.comparePassword(password))) {
+    throw new ApiError(401, 'Sai email hoặc mật khẩu');
   }
 
   const { accessToken, refreshToken } = generateTokens(user._id.toString());

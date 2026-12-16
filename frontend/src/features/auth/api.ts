@@ -2,14 +2,15 @@ import { api } from '../../lib/axios';
 import type { User } from '../../store/authStore';
 
 export interface RegisterPayload {
-  fullName: string;
+  familyName: string;
+  givenName: string;
   email: string;
   username: string;
   password: string;
 }
 
 export interface LoginPayload {
-  username: string;
+  email: string;
   password: string;
 }
 
@@ -17,6 +18,15 @@ export interface AuthResponse {
   user: User;
   accessToken?: string;
 }
+
+export const checkUsernameAvailabilityApi = async (username: string, signal: AbortSignal) => {
+  const response = await api.get<{ data: { available: boolean } }>('/auth/username-availability', {
+    params: { username },
+    signal,
+    timeout: 5000,
+  });
+  return response.data.data.available;
+};
 
 export const registerApi = async (payload: RegisterPayload) => {
   const response = await api.post<{ data: AuthResponse; message: string }>(

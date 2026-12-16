@@ -1,6 +1,21 @@
 import { Conversation } from '../models/conversation.model.js';
+import { isObjectIdOrHexString } from 'mongoose';
 import { User } from '../models/user.model.js';
 import { ApiError } from '../utils/apiError.js';
+
+const hasMember = (conversation, userId) =>
+  userId != null && conversation.members.some((member) => String(member?._id ?? member) === String(userId));
+
+export const requireConversationMember = async (conversationId, userId) => {
+  const conversation = isObjectIdOrHexString(conversationId)
+    ? await Conversation.findById(conversationId)
+    : null;
+  if (!conversation) throw new ApiError(404, 'Không tìm thấy cuộc trò chuyện');
+  if (!hasMember(conversation, userId)) {
+    throw new ApiError(403, 'Bạn không phải là thành viên của cuộc trò chuyện này');
+  }
+  return conversation;
+};
 
 export const getOrCreateDirectConversation = async (userId1, userId2) => {
   if (userId1 === userId2) {
@@ -94,10 +109,7 @@ export const createGroupConversation = async ({ creatorId, groupName, groupAvata
 };
 
 export const addGroupMembers = async ({ conversationId, adminId, newMemberIds }) => {
-  const conversation = await Conversation.findById(conversationId);
-  if (!conversation) {
-    throw new ApiError(404, 'Không tìm thấy cuộc trò chuyện');
-  }
+  const conversation = await requireConversationMember(conversationId, adminId);
 
   if (!conversation.isGroup) {
     throw new ApiError(400, 'Cuộc trò chuyện này không phải là nhóm');
@@ -141,10 +153,8 @@ export const addGroupMembers = async ({ conversationId, adminId, newMemberIds })
 };
 
 export const removeGroupMember = async ({ conversationId, requesterId, targetUserId }) => {
-  const conversation = await Conversation.findById(conversationId);
-  if (!conversation) {
-    throw new ApiError(404, 'Không tìm thấy cuộc trò chuyện');
-  }
+  const conversation = await requireConversationMember(conversationId, requesterId);
+  targetUserId = targetUserId.toLowerCase();
 
   if (!conversation.isGroup) {
     throw new ApiError(400, 'Cuộc trò chuyện này không phải là nhóm');

@@ -3,6 +3,8 @@ import { useCallStore } from '../callStore';
 import type { RemoteUserInfo } from '../callStore';
 import { toast } from 'sonner';
 
+export type WebRTCSignal = RTCSessionDescriptionInit | { candidate: RTCIceCandidateInit };
+
 /**
  * Cấu hình danh sách STUN Server công cộng của Google
  * Giúp 2 thiết bị tự tìm địa chỉ IP public của nhau qua NAT/Firewall
@@ -159,6 +161,13 @@ export const initCall = async (
   targetUserId: string,
   targetUserInfo: RemoteUserInfo
 ) => {
+  const socket = getSocket();
+  if (!socket?.connected) {
+    toast.error('Chưa kết nối được máy chủ cuộc gọi. Vui lòng thử lại.');
+    return;
+  }
+  if (useCallStore.getState().callStatus !== 'idle') return;
+
   try {
     cleanupWebRTC();
     // Yêu cầu quyền mở Camera và Microphone từ trình duyệt
@@ -167,17 +176,23 @@ export const initCall = async (
       audio: true,
     });
 
+    if (!socket.connected || socket !== getSocket() || useCallStore.getState().callStatus !== 'idle') {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
     useCallStore.getState().setLocalStream(stream);
     useCallStore.getState().startCalling(targetConversationId, targetUserId, targetUserInfo);
 
     // Phát sự kiện mời gọi qua Socket
-    const socket = getSocket();
-    socket?.emit('call:invite', {
+    socket.timeout(5000).emit('call:invite', {
       toUserId: targetUserId,
       conversationId: targetConversationId,
-      callerInfo: targetUserInfo,
+    }, (error: Error | null, result?: { ok: boolean; reason?: 'busy' }) => {
+      const call = useCallStore.getState();
+      if ((!error && result?.ok) || call.localStream !== stream || call.callStatus !== 'calling') return;
+      endCall(result?.reason === 'busy' ? 'Đối phương đang bận' : 'Không thể bắt đầu cuộc gọi');
     });
-  } catch (err: any) {
+  } catch (err) {
     console.error('Lỗi khi truy cập camera/mic:', err);
     toast.error('Không thể truy cập camera hoặc microphone. Vui lòng kiểm tra quyền truy cập.');
     useCallStore.getState().resetCall();
@@ -198,17 +213,19 @@ export const answerCall = async () => {
       audio: true,
     });
 
-    useCallStore.getState().setLocalStream(stream);
-    useCallStore.getState().setConnected();
-
-    // Thông báo cho Caller biết mình đã đồng ý nghe
     const socket = getSocket();
-    socket?.emit('call:accept', {
+    const call = useCallStore.getState();
+    if (!socket?.connected || call.callStatus !== 'ringing' || call.remoteUserId !== remoteUserId || call.conversationId !== conversationId) {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    useCallStore.getState().setLocalStream(stream);
+    const pc = createPeerConnection(remoteUserId, stream);
+    useCallStore.getState().setConnected();
+    socket.emit('call:accept', {
       toUserId: remoteUserId,
       conversationId,
     });
-
-    const pc = createPeerConnection(remoteUserId, stream);
 
     // Nếu đã nhận sẵn SDP Offer từ Caller trước đó
     if (pendingOffer) {
@@ -225,10 +242,11 @@ export const answerCall = async () => {
         signalData: answer,
       });
     }
-  } catch (err: any) {
+  } catch (err) {
     console.error('Lỗi khi chấp nhận cuộc gọi:', err);
     toast.error('Không thể mở camera hoặc microphone để trả lời cuộc gọi.');
-    rejectCall();
+    if (useCallStore.getState().callStatus === 'connected') endCall();
+    else rejectCall();
   }
 };
 
@@ -236,11 +254,12 @@ export const answerCall = async () => {
  * 5. Xử lý các tín hiệu WebRTC Signaling truyền tới qua Socket (`call:signal`)
  * Bao gồm SDP Offer, SDP Answer và ICE Candidate
  */
-export const handleSignalData = async (fromUserId: string, signalData: any) => {
+export const handleSignalData = async (fromUserId: string, signalData: WebRTCSignal) => {
+  if (!signalData || typeof signalData !== 'object') return;
   const socket = getSocket();
 
   // Nhận SDP Offer từ Caller
-  if (signalData.type === 'offer') {
+  if ('type' in signalData && signalData.type === 'offer') {
     if (!pcInstance) {
       pendingOffer = signalData;
     } else {
@@ -258,7 +277,7 @@ export const handleSignalData = async (fromUserId: string, signalData: any) => {
   }
 
   // Nhận SDP Answer từ Callee
-  else if (signalData.type === 'answer') {
+  else if ('type' in signalData && signalData.type === 'answer') {
     if (pcInstance && pcInstance.signalingState !== 'stable') {
       await pcInstance.setRemoteDescription(new RTCSessionDescription(signalData));
       await processPendingCandidates(pcInstance);
@@ -267,7 +286,7 @@ export const handleSignalData = async (fromUserId: string, signalData: any) => {
   }
 
   // Nhận ICE Candidate
-  else if (signalData.candidate) {
+  else if ('candidate' in signalData && signalData.candidate) {
     if (pcInstance && pcInstance.remoteDescription) {
       try {
         await pcInstance.addIceCandidate(new RTCIceCandidate(signalData.candidate));

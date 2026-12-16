@@ -1,5 +1,6 @@
 import { User } from '../models/user.model.js';
 import { ApiError } from '../utils/apiError.js';
+import { getProfileName } from '../utils/profileName.js';
 
 export const getUserProfile = async (userId) => {
   const user = await User.findById(userId);
@@ -9,12 +10,17 @@ export const getUserProfile = async (userId) => {
   return user;
 };
 
-export const updateUserProfile = async (userId, { fullName, avatar }) => {
-  const updateData = {};
-  if (fullName !== undefined) updateData.fullName = fullName.trim();
-  if (avatar !== undefined) updateData.avatar = avatar;
+export const updateUserProfile = async (userId, { fullName, familyName, givenName, avatar }) => {
+  const name = getProfileName({ familyName, givenName });
+  const fields = name ?? {};
+  const updates = { $set: fields };
+  if (!name && fullName !== undefined) {
+    fields.fullName = fullName.trim();
+    updates.$unset = { familyName: 1, givenName: 1 };
+  }
+  if (avatar !== undefined) fields.avatar = avatar;
 
-  const user = await User.findByIdAndUpdate(userId, updateData, {
+  const user = await User.findByIdAndUpdate(userId, updates, {
     new: true,
     runValidators: true,
   });
@@ -27,16 +33,15 @@ export const updateUserProfile = async (userId, { fullName, avatar }) => {
 };
 
 export const searchUsers = async (currentUserId, searchQuery) => {
-  if (!searchQuery || !searchQuery.trim()) {
-    return [];
-  }
+  if (typeof searchQuery !== 'string') return [];
 
-  const cleanQuery = searchQuery.trim();
-  const regex = new RegExp(cleanQuery, 'i');
+  const username = searchQuery.trim().replace(/^@/, '');
+  if (!username) return [];
 
+  const query = username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const users = await User.find({
     _id: { $ne: currentUserId },
-    $or: [{ username: regex }, { fullName: regex }, { email: regex }],
+    username: new RegExp(query, 'i'),
   })
     .select('_id username fullName email avatar isOnline lastSeenAt')
     .limit(20);

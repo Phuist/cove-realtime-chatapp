@@ -14,7 +14,7 @@ const userSchema = new mongoose.Schema(
     password: {
       type: String,
       required: [true, 'Mật khẩu là bắt buộc'],
-      minlength: [6, 'Mật khẩu tối thiểu 6 ký tự'],
+      minlength: [8, 'Mật khẩu tối thiểu 8 ký tự'],
     },
     email: {
       type: String,
@@ -28,6 +28,8 @@ const userSchema = new mongoose.Schema(
       required: [true, 'Họ tên là bắt buộc'],
       trim: true,
     },
+    familyName: { type: String, trim: true },
+    givenName: { type: String, trim: true },
     avatar: {
       type: String,
       default: '',

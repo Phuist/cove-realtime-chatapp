@@ -20,13 +20,13 @@ router.get('/me', getProfile);
 /**
  * @route   PATCH /api/users/me
  * @desc    Cập nhật thông tin cá nhân (Tên hiển thị, Ảnh đại diện)
- * @body    { fullName?: string, avatar?: string }
+ * @body    { fullName?: string, familyName?: string, givenName?: string, avatar?: string }
  */
 router.patch('/me', updateProfile);
 
 /**
  * @route   GET /api/users/search
- * @desc    Tìm kiếm người dùng theo username, fullName hoặc email
+ * @desc    Tìm kiếm người dùng theo username, có thể nhập kèm dấu @
  * @query   q - Từ khóa tìm kiếm (Ví dụ: /api/users/search?q=john)
  */
 router.get('/search', searchUsersController);

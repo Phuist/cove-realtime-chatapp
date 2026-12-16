@@ -8,14 +8,14 @@ Một ứng dụng trò chuyện thời gian thực (Real-time Web Messaging App
 
 ### 🔑 1. Xác thực & Bảo mật (Authentication & Security)
 
-- **Đăng ký / Đăng nhập**: Xác thực người dùng an toàn với mật khẩu được mã hóa (`bcryptjs`).
+- **Đăng ký / Đăng nhập**. Khi đăng ký, Họ và Tên tạo thành tên hiển thị, username phải duy nhất và mật khẩu phải có ít nhất 8 ký tự. Người dùng đăng nhập bằng email và mật khẩu.
 - **Phiên làm việc JWT**: Quản lý phiên bằng **Access Token** (ngắn hạn) và **Refresh Token** (dài hạn, lưu an toàn trong `HTTP-Only Cookie`).
 - **Tự động phục hồi phiên**: Khôi phục trạng thái đăng nhập tự động mà không bắt người dùng đăng nhập lại khi F5 hoặc mở lại trình duyệt.
 
 ### 👥 2. Hồ sơ cá nhân & Bạn bè (User Profile & Friends)
 
 - **Hồ sơ cá nhân**: Xem và cập nhật tên hiển thị, hình đại diện (avatar).
-- **Tìm kiếm người dùng**: Tìm kiếm bạn bè dễ dàng qua username/tên hiển thị.
+- **Tìm kiếm người dùng**: Tìm bạn theo username. Họ và tên được dùng làm tên hiển thị.
 - **Quản lý lời mời kết bạn**: Gửi, hủy, chấp nhận hoặc từ chối lời mời kết bạn.
 - **Trạng thái Online/Offline**: Cập nhật trạng thái bạn bè theo thời gian thực (realtime presence indicator).
 
@@ -100,7 +100,7 @@ whatsapp-clone/
 
 ### **Yêu cầu môi trường (Prerequisites)**
 
-- **Node.js**: phiên bản `>= 18.0.0`
+- **Node.js**. Dùng Node.js `22.13+` trong dòng 22 hoặc Node.js `24 LTS`.
 - **npm** hoặc **yarn**
 - **MongoDB**: Cơ sở dữ liệu MongoDB Local hoặc [MongoDB Atlas](https://www.mongodb.com/cloud/atlas)
 
@@ -114,19 +114,24 @@ whatsapp-clone/
    ```
 2. Cài đặt các gói phụ thuộc:
    ```bash
-   npm install
+   npm ci
    ```
 3. Tạo file `.env` tại thư mục `backend` và cấu hình các biến môi trường:
    ```env
    PORT=5000
-   MONGO_URI=mongodb://127.0.0.1:27017/whatsapp_clone
-   JWT_ACCESS_SECRET=your_access_token_secret_key_here
-   JWT_REFRESH_SECRET=your_refresh_token_secret_key_here
+   MONGODB_URI=mongodb://127.0.0.1:27017/whatsapp_clone
+   ACCESS_TOKEN_SECRET=
+   REFRESH_TOKEN_SECRET=
    CLIENT_URL=http://localhost:5173
    # Thêm cấu hình Cloudinary nếu sử dụng lưu trữ đám mây
    # CLOUDINARY_CLOUD_NAME=...
    # CLOUDINARY_API_KEY=...
    # CLOUDINARY_API_SECRET=...
+   ```
+   Chạy lệnh sau hai lần để tạo hai khóa JWT riêng cho `ACCESS_TOKEN_SECRET` và `REFRESH_TOKEN_SECRET`. Lưu các khóa trong `.env` của môi trường đang chạy.
+
+   ```bash
+   node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
    ```
 4. Khởi chạy server ở chế độ Development:
    ```bash
@@ -144,7 +149,7 @@ whatsapp-clone/
    ```
 2. Cài đặt các gói phụ thuộc:
    ```bash
-   npm install
+   npm ci
    ```
 3. Tạo file `.env` tại thư mục `frontend`:
    ```env

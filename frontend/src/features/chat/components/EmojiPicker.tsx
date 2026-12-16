@@ -1,6 +1,7 @@
-import React, { useEffect, useRef } from 'react';
-import Picker from '@emoji-mart/react';
+import React, { useEffect, useEffectEvent, useRef } from 'react';
+import { Picker } from 'emoji-mart';
 import data from '@emoji-mart/data';
+import vietnamese from '@emoji-mart/data/i18n/vi.json';
 
 interface EmojiPickerProps {
   onSelectEmoji: (emoji: string) => void;
@@ -10,6 +11,30 @@ interface EmojiPickerProps {
 
 export const EmojiPicker: React.FC<EmojiPickerProps> = ({ onSelectEmoji, isOpen, onClose }) => {
   const pickerRef = useRef<HTMLDivElement>(null);
+  const selectEmoji = useEffectEvent(({ native }: { native?: string }) => {
+    if (native) onSelectEmoji(native);
+  });
+
+  useEffect(() => {
+    const parent = pickerRef.current;
+    if (!isOpen || !parent) return;
+
+    new Picker({
+      parent,
+      data,
+      onEmojiSelect: selectEmoji,
+      theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
+      locale: 'vi',
+      i18n: vietnamese,
+      previewPosition: 'none',
+      skinTonePosition: 'none',
+      searchPosition: 'top',
+      navPosition: 'top',
+      perLine: 8,
+      maxFrequentRows: 1,
+    });
+    return () => parent.replaceChildren();
+  }, [isOpen]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -30,29 +55,10 @@ export const EmojiPicker: React.FC<EmojiPickerProps> = ({ onSelectEmoji, isOpen,
 
   if (!isOpen) return null;
 
-  const isDark = document.documentElement.classList.contains('dark');
-
   return (
     <div
       ref={pickerRef}
       className="absolute bottom-16 right-12 z-50 shadow-2xl rounded-2xl overflow-hidden border border-border bg-card animate-in fade-in slide-in-from-bottom-2 duration-150"
-    >
-      <Picker
-        data={data}
-        onEmojiSelect={(emoji: any) => {
-          if (emoji?.native) {
-            onSelectEmoji(emoji.native);
-          }
-        }}
-        theme={isDark ? 'dark' : 'light'}
-        locale="vi"
-        previewPosition="none"
-        skinTonePosition="none"
-        searchPosition="top"
-        navPosition="top"
-        perLine={8}
-        maxFrequentRows={1}
-      />
-    </div>
+    />
   );
 };

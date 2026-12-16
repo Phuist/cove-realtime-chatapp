@@ -29,11 +29,11 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150 select-none"
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex cursor-pointer items-center justify-center p-4 animate-in fade-in duration-150 select-none"
       onClick={onClose}
     >
       <div
-        className="bg-card w-full max-w-sm rounded-2xl border border-border shadow-2xl overflow-hidden p-6 flex flex-col items-center text-center space-y-4 animate-in zoom-in-95 duration-150"
+        className="bg-card w-full max-w-sm rounded-2xl border border-border shadow-2xl overflow-hidden p-6 flex cursor-auto flex-col items-center text-center space-y-4 animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Icon Header */}

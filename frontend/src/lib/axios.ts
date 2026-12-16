@@ -1,7 +1,9 @@
-import axios from 'axios';
+import axios, { type InternalAxiosRequestConfig } from 'axios';
 import { useAuthStore } from '../store/authStore';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+type SessionRequest = InternalAxiosRequestConfig & { sessionVersion?: number; _retry?: boolean };
+const publicAuthUrls = new Set(['/auth/login', '/auth/register', '/auth/refresh', '/auth/username-availability']);
 
 export const api = axios.create({
   baseURL: API_URL,
@@ -14,8 +16,11 @@ export const api = axios.create({
 // Request Interceptor: Attach Access Token
 api.interceptors.request.use(
   (config) => {
-    const accessToken = useAuthStore.getState().accessToken;
-    if (accessToken) {
+    const { accessToken, sessionVersion } = useAuthStore.getState();
+    const request = config as SessionRequest;
+    request.sessionVersion ??= sessionVersion;
+    if (request.sessionVersion !== sessionVersion) throw new axios.CanceledError();
+    if (accessToken && !publicAuthUrls.has(config.url ?? '')) {
       config.headers.Authorization = `Bearer ${accessToken}`;
     }
     return config;
@@ -44,21 +49,24 @@ const processQueue = (error: unknown, token: string | null = null) => {
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
-    const originalRequest = error.config;
+    const originalRequest = error.config as SessionRequest | undefined;
+    const session = originalRequest?.sessionVersion;
+    const isCurrentSession = () => session === useAuthStore.getState().sessionVersion;
 
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    if (error.response?.status === 401 && originalRequest?.headers.has('Authorization') && !originalRequest._retry && isCurrentSession()) {
+      originalRequest._retry = true;
       if (isRefreshing) {
         return new Promise((resolve, reject) => {
           failedQueue.push({ resolve, reject });
         })
           .then((token) => {
+            if (!isCurrentSession()) throw error;
             originalRequest.headers.Authorization = `Bearer ${token}`;
             return api(originalRequest);
           })
           .catch((err) => Promise.reject(err));
       }
 
-      originalRequest._retry = true;
       isRefreshing = true;
 
       try {
@@ -69,6 +77,7 @@ api.interceptors.response.use(
         );
 
         const newAccessToken = data.data.accessToken;
+        if (!isCurrentSession()) throw error;
         useAuthStore.getState().setAccessToken(newAccessToken);
 
         processQueue(null, newAccessToken);
@@ -77,7 +86,7 @@ api.interceptors.response.use(
         return api(originalRequest);
       } catch (refreshError) {
         processQueue(refreshError, null);
-        useAuthStore.getState().logout();
+        if (isCurrentSession()) useAuthStore.getState().logout();
         return Promise.reject(refreshError);
       } finally {
         isRefreshing = false;

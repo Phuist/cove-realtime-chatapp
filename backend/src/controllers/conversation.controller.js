@@ -16,6 +16,7 @@ import {
 } from '../services/message.service.js';
 import { ApiResponse } from '../utils/apiResponse.js';
 import { getIO } from '../sockets/index.js';
+import { conversationRoom } from '../sockets/message.socket.js';
 
 export const getOrCreateDirect = async (req, res, next) => {
   try {
@@ -116,13 +117,15 @@ export const removeMember = async (req, res, next) => {
 
     try {
       const io = getIO();
+      const removedUserId = targetUserId.toLowerCase();
+      io.in(`user:${removedUserId}`).socketsLeave(conversationRoom(conversation._id));
       // Thông báo cho các thành viên còn lại
       conversation.members.forEach((member) => {
         const memberId = member._id ? member._id.toString() : member.toString();
         io.to(`user:${memberId}`).emit('conversation:update', { conversation });
       });
       // Thông báo cho thành viên bị xóa
-      io.to(`user:${targetUserId}`).emit('conversation:remove', { conversationId });
+      io.to(`user:${removedUserId}`).emit('conversation:remove', { conversationId: String(conversation._id) });
     } catch (e) {
       console.error('Lỗi socket khi xóa thành viên:', e);
     }
@@ -222,7 +225,7 @@ export const markAsRead = async (req, res, next) => {
 
     try {
       const io = getIO();
-      io.to(`conversation:${conversationId}`).emit('message:seen', {
+      io.to(conversationRoom(conversationId)).emit('message:seen', {
         conversationId,
         userId: req.userId,
         updatedMessageIds,
@@ -254,7 +257,7 @@ export const reactToMessage = async (req, res, next) => {
 
     try {
       const io = getIO();
-      io.to(`conversation:${message.conversation}`).emit('message:react', {
+      io.to(conversationRoom(message.conversation)).emit('message:react', {
         message,
       });
     } catch (e) {
@@ -282,7 +285,7 @@ export const editMessage = async (req, res, next) => {
 
     try {
       const io = getIO();
-      io.to(`conversation:${message.conversation}`).emit('message:edit', {
+      io.to(conversationRoom(message.conversation)).emit('message:edit', {
         message,
       });
     } catch (e) {
@@ -308,7 +311,7 @@ export const deleteMessage = async (req, res, next) => {
 
     try {
       const io = getIO();
-      io.to(`conversation:${message.conversation}`).emit('message:delete', {
+      io.to(conversationRoom(message.conversation)).emit('message:delete', {
         message,
       });
     } catch (e) {

@@ -3,6 +3,8 @@ import type { User } from '../../store/authStore';
 
 export interface UpdateProfilePayload {
   fullName?: string;
+  familyName?: string;
+  givenName?: string;
   avatar?: string;
 }
 

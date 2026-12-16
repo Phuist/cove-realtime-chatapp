@@ -1,13 +1,15 @@
 import { Router } from 'express';
-import { register, login, refresh, logout, getMe } from '../controllers/auth.controller.js';
+import { register, login, refresh, logout, getMe, checkUsernameAvailability } from '../controllers/auth.controller.js';
 import { protectRoute } from '../middlewares/auth.middleware.js';
 
 const router = Router();
 
+router.get('/username-availability', checkUsernameAvailability);
+
 /**
  * @route   POST /api/auth/register
  * @desc    Đăng ký tài khoản người dùng mới
- * @body    { fullName: string, username: string, email: string, password: string }
+ * @body    { fullName: string, familyName?: string, givenName?: string, username: string, email: string, password: string }
  */
 router.post('/register', register);
 

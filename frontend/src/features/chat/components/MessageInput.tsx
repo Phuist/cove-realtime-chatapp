@@ -1,14 +1,18 @@
+import { getApiErrorMessage } from '../../../lib/apiError';
 import { useState, useRef, useEffect } from 'react';
-import { Send, Paperclip, X, FileText, Loader2, Smile } from 'lucide-react';
+import { Send, ImagePlus, X, FileText, Loader2, Smile } from 'lucide-react';
 import { getSocket } from '../../../lib/socket';
-import { sendMessageApi, uploadFileApi } from '../api';
+import { sendMessageApi, uploadFileApi, type MessageItem } from '../api';
 import { useChatStore } from '../../../store/chatStore';
+import { useAuthStore } from '../../../store/authStore';
 import { EmojiPicker } from './EmojiPicker';
 import { toast } from 'sonner';
 
 interface MessageInputProps {
   conversationId: string;
 }
+
+type SendResponse = { status: 'ok'; message: MessageItem } | { status: 'error'; message: string };
 
 export const MessageInput = ({ conversationId }: MessageInputProps) => {
   const [text, setText] = useState('');
@@ -76,6 +80,9 @@ export const MessageInput = ({ conversationId }: MessageInputProps) => {
 
     const contentToSend = text.trim();
     const currentFile = attachedFile;
+    const session = useAuthStore.getState().sessionVersion;
+    const canApply = () => session === useAuthStore.getState().sessionVersion &&
+      useChatStore.getState().activeConversation?._id === conversationId;
 
     setText('');
     removeAttachedFile();
@@ -97,6 +104,7 @@ export const MessageInput = ({ conversationId }: MessageInputProps) => {
       if (currentFile) {
         toast.info('Đang tải tập tin lên Cloudinary...');
         const uploadRes = await uploadFileApi(currentFile);
+        if (!canApply()) return;
         mediaUrl = uploadRes.data.url;
         fileName = uploadRes.data.fileName;
         fileSize = uploadRes.data.fileSize;
@@ -115,10 +123,10 @@ export const MessageInput = ({ conversationId }: MessageInputProps) => {
             fileName,
             fileSize,
           },
-          (response: any) => {
-            if (response?.status === 'ok' && response?.message) {
-              addMessage(conversationId, response.message);
-            }
+          (response: SendResponse) => {
+            if (!canApply() || !response) return;
+            if (response.status === 'ok') addMessage(conversationId, response.message);
+            else toast.error(response.message);
           }
         );
       } else {
@@ -130,10 +138,10 @@ export const MessageInput = ({ conversationId }: MessageInputProps) => {
           fileName,
           fileSize,
         });
-        addMessage(conversationId, res.data.message);
+        if (canApply()) addMessage(conversationId, res.data.message);
       }
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Lỗi khi gửi tin nhắn');
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Lỗi khi gửi tin nhắn'));
       setText(contentToSend);
     } finally {
       setSending(false);
@@ -195,7 +203,7 @@ export const MessageInput = ({ conversationId }: MessageInputProps) => {
       )}
 
       {/* Input Form Bar */}
-      <form onSubmit={handleSend} className="p-3 sm:p-4 flex items-center gap-2">
+      <form onSubmit={handleSend} className="cove-composer mx-4 my-3 flex flex-wrap items-center gap-1 rounded-xl border border-border bg-background p-2 sm:mx-6">
         <input
           ref={fileInputRef}
           type="file"
@@ -209,7 +217,7 @@ export const MessageInput = ({ conversationId }: MessageInputProps) => {
           className="p-2 text-muted-foreground hover:text-primary rounded-full hover:bg-muted transition-colors cursor-pointer"
           title="Đính kèm tập tin/ảnh"
         >
-          <Paperclip className="w-5 h-5" />
+          <ImagePlus className="w-5 h-5" />
         </label>
 
         <input
@@ -220,7 +228,8 @@ export const MessageInput = ({ conversationId }: MessageInputProps) => {
             setText(e.target.value);
             handleTyping();
           }}
-          className="flex-1 h-10 px-4 rounded-xl bg-muted/40 border border-input text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring transition-all"
+          aria-label="Nội dung tin nhắn"
+          className="order-first h-10 basis-full rounded-lg bg-transparent px-2 text-sm text-foreground placeholder:text-muted-foreground outline-none"
         />
 
         {/* Emoji Picker Button */}
@@ -247,9 +256,10 @@ export const MessageInput = ({ conversationId }: MessageInputProps) => {
         <button
           type="submit"
           disabled={(!text.trim() && !attachedFile) || sending}
-          className="w-10 h-10 rounded-xl bg-primary text-primary-foreground flex items-center justify-center hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-xs"
+          className="ml-auto flex h-9 items-center justify-center gap-2 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-60"
           title="Gửi tin nhắn"
         >
+          <span>Gửi tin nhắn</span>
           {sending ? (
             <Loader2 className="w-4 h-4 animate-spin" />
           ) : (

@@ -14,22 +14,27 @@ export const AppRouter = () => {
   const { isAuthenticated, setAuth, setInitializing } = useAuthStore();
 
   useEffect(() => {
+    const session = useAuthStore.getState().sessionVersion;
+    let cancelled = false;
+    const isCurrent = () => !cancelled && useAuthStore.getState().sessionVersion === session;
     const restoreSession = async () => {
       try {
         const res = await refreshApi();
+        if (!isCurrent()) return;
         const { accessToken, user } = res.data;
         if (accessToken && user) {
           setAuth(user, accessToken);
           connectSocket(accessToken);
         }
-      } catch (err) {
+      } catch {
         // Session restoration failed (no valid refresh token cookie)
       } finally {
-        setInitializing(false);
+        if (isCurrent()) setInitializing(false);
       }
     };
 
-    restoreSession();
+    void restoreSession();
+    return () => { cancelled = true; };
   }, [setAuth, setInitializing]);
 
   return (

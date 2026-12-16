@@ -1,20 +1,44 @@
 import { createNewMessage } from '../services/message.service.js';
+import { requireConversationMember } from '../services/conversation.service.js';
+
+export const conversationRoom = (id) => `conversation:${String(id).toLowerCase()}`;
 
 export const setupMessageSocket = (io, socket) => {
   const userId = socket.userId;
+  const pendingJoins = new Map();
 
-  // Client tham gia room conversation
-  socket.on('conversation:join', ({ conversationId }) => {
-    if (conversationId) {
-      socket.join(`conversation:${conversationId}`);
+  socket.on('conversation:join', async (payload, callback) => {
+    const conversationId = payload?.conversationId;
+    if (typeof conversationId !== 'string') return;
+    const room = conversationRoom(conversationId);
+    const request = Symbol();
+    pendingJoins.set(room, request);
+    try {
+      await requireConversationMember(conversationId, userId);
+      if (!socket.connected || pendingJoins.get(room) !== request) return;
+      await socket.join(room);
+      try {
+        await requireConversationMember(conversationId, userId);
+      } catch (error) {
+        await socket.leave(room);
+        throw error;
+      }
+      if (pendingJoins.get(room) === request && typeof callback === 'function') {
+        callback({ status: 'ok' });
+      }
+    } catch (error) {
+      if (pendingJoins.get(room) === request && typeof callback === 'function') {
+        callback({ status: 'error', statusCode: error.statusCode ?? 500 });
+      }
+    } finally {
+      if (pendingJoins.get(room) === request) pendingJoins.delete(room);
     }
   });
 
-  // Client rời room conversation
-  socket.on('conversation:leave', ({ conversationId }) => {
-    if (conversationId) {
-      socket.leave(`conversation:${conversationId}`);
-    }
+  socket.on('conversation:leave', ({ conversationId } = {}) => {
+    const room = conversationRoom(conversationId);
+    pendingJoins.delete(room);
+    socket.leave(room);
   });
 
   // Client gửi tin nhắn realtime qua Socket
@@ -33,7 +57,7 @@ export const setupMessageSocket = (io, socket) => {
         });
 
         // 1. Phát sóng tin nhắn mới đến room cuộc trò chuyện
-        io.to(`conversation:${conversationId}`).emit('message:new', {
+        io.to(conversationRoom(conversation._id)).emit('message:new', {
           message,
           conversation,
         });
@@ -61,8 +85,8 @@ export const setupMessageSocket = (io, socket) => {
 
   // Chỉ báo đang gõ (Typing Indicator)
   socket.on('typing:start', ({ conversationId }) => {
-    if (conversationId) {
-      socket.to(`conversation:${conversationId}`).emit('typing:start', {
+    if (socket.rooms.has(conversationRoom(conversationId))) {
+      socket.to(conversationRoom(conversationId)).emit('typing:start', {
         conversationId,
         userId,
       });
@@ -70,8 +94,8 @@ export const setupMessageSocket = (io, socket) => {
   });
 
   socket.on('typing:stop', ({ conversationId }) => {
-    if (conversationId) {
-      socket.to(`conversation:${conversationId}`).emit('typing:stop', {
+    if (socket.rooms.has(conversationRoom(conversationId))) {
+      socket.to(conversationRoom(conversationId)).emit('typing:stop', {
         conversationId,
         userId,
       });
