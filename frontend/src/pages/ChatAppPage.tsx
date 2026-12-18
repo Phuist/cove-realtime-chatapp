@@ -44,21 +44,30 @@ export const ChatAppPage = () => {
 
   useEffect(() => {
     if (!userId) return;
-    let cancelled = false;
-    const isCurrent = () => !cancelled && isCurrentSession();
-    void getConversationsApi()
-      .then(({ data }) => {
-        if (!isCurrent()) return;
-        const allowed = data.conversations.filter((conversation) =>
-          conversation.members?.some((member) => member?._id === userId));
-        const current = useChatStore.getState().activeConversation;
-        if (current && !allowed.some((conversation) => conversation._id === current._id)) {
-          removeConversationFromStore(current._id);
-        }
-        setConversations(allowed);
-      })
-      .catch((error) => { if (isCurrent()) console.error('Lỗi khi tải cuộc trò chuyện:', error); });
-    return () => { cancelled = true; };
+    const socket = getSocket();
+    let revision = 0;
+    const loadConversations = () => {
+      const requestedRevision = ++revision;
+      const isCurrent = () => requestedRevision === revision && isCurrentSession();
+      void getConversationsApi()
+        .then(({ data }) => {
+          if (!isCurrent()) return;
+          const allowed = data.conversations.filter((conversation) =>
+            conversation.members?.some((member) => member?._id === userId));
+          const current = useChatStore.getState().activeConversation;
+          if (current && !allowed.some((conversation) => conversation._id === current._id)) {
+            removeConversationFromStore(current._id);
+          }
+          setConversations(allowed);
+        })
+        .catch((error) => { if (isCurrent()) console.error('Lỗi khi tải cuộc trò chuyện:', error); });
+    };
+    socket?.on('connect', loadConversations);
+    loadConversations();
+    return () => {
+      revision++;
+      socket?.off('connect', loadConversations);
+    };
   }, [isCurrentSession, removeConversationFromStore, setConversations, userId]);
 
   const conversationId = activeConversation?._id;

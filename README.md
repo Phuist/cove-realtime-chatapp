@@ -123,6 +123,7 @@ whatsapp-clone/
    ACCESS_TOKEN_SECRET=
    REFRESH_TOKEN_SECRET=
    CLIENT_URL=http://localhost:5173
+   REDIS_URL=redis://127.0.0.1:6379
    SUPABASE_URL=https://your-project.supabase.co
    SUPABASE_SECRET_KEY=
    SUPABASE_STORAGE_BUCKET=cove-media
@@ -136,9 +137,12 @@ whatsapp-clone/
    ```
 4. Khởi chạy server ở chế độ Development:
    ```bash
+   docker compose -f ../compose.yaml up -d redis
    npm run dev
    ```
    > Backend sẽ chạy tại: `http://localhost:5000`
+
+   Trong Redis Insight, lọc `cove:presence:user:*` để xem người dùng đang kết nối. Backend gia hạn key mỗi 20 giây, mỗi key có TTL 60 giây.
 
 ---
 

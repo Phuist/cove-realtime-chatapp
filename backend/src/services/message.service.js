@@ -1,3 +1,4 @@
+import { populatePresence } from './presence.service.js';
 import { Message } from '../models/message.model.js';
 import { Conversation } from '../models/conversation.model.js';
 import { ApiError } from '../utils/apiError.js';
@@ -62,6 +63,7 @@ export const createNewMessage = async ({
       },
     });
 
+  await populatePresence(populatedConversation?.members ?? []);
   return { message: populatedMessage, conversation: populatedConversation };
 };
 
@@ -133,6 +135,7 @@ export const markConversationAsRead = async (conversationId, userId) => {
       },
     });
 
+  await populatePresence(populatedConversation?.members ?? []);
   return { conversation: populatedConversation, updatedMessageIds };
 };
 
