@@ -144,6 +144,8 @@ whatsapp-clone/
 
    Trong Redis Insight, lọc `cove:presence:user:*` để xem người dùng đang kết nối. Backend gia hạn key mỗi 20 giây, mỗi key có TTL 60 giây.
 
+   Khi có `REDIS_URL`, mỗi email có tối đa 5 lượt thử đăng nhập trong 5 phút, tính từ lượt đầu tiên. Vượt ngưỡng trả `429` với header `Retry-After`. Đăng nhập thành công xóa bộ đếm. Trong Redis Insight, lọc `cove:login:attempts:*` để xem số lượt và TTL. Nếu Redis tạm thời mất kết nối, yêu cầu đăng nhập mới trả `503`.
+
 ---
 
 ### **2. Khởi chạy Frontend**
