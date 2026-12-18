@@ -1,6 +1,7 @@
 import { createClient } from 'redis';
 import { env } from '../config/env.js';
 import { User } from '../models/user.model.js';
+import { logPresence } from '../utils/presenceLog.js';
 
 const leaseMs = 60_000;
 const heartbeatMs = 20_000;
@@ -19,7 +20,7 @@ let connecting;
 let retryRedisAt = 0;
 
 function reportRedisError(error) {
-  if (!retryRedisAt) console.error('Redis presence:', error.code ?? error.name);
+  if (!retryRedisAt) logPresence('error', 'presence.redis_unavailable', { errorCode: error.code ?? error.name });
   retryRedisAt = Date.now() + sweepMs;
 }
 
@@ -69,7 +70,7 @@ export function trackPresence(io) {
   // reconnect cannot race expiry or revive a lease after its last tab closes.
   const enqueue = (work) => {
     transitions = transitions.then(work).catch((error) => {
-      console.error('Lỗi xử lý trạng thái online:', error.code ?? error.name);
+      logPresence('error', 'presence.update_failed', { errorCode: error.code ?? error.name });
     });
     return transitions;
   };
@@ -78,7 +79,7 @@ export function trackPresence(io) {
     try {
       await User.updateOne({ _id: userId }, { $max: { lastSeenAt } });
     } catch (error) {
-      console.error('Lỗi lưu lần hoạt động cuối:', error.code ?? error.name);
+      logPresence('error', 'presence.last_seen_failed', { userId, errorCode: error.code ?? error.name });
     }
   }
 
@@ -114,6 +115,7 @@ export function trackPresence(io) {
             if (localUsers.has(userId)) continue;
             const lastSeenAt = new Date(score - leaseMs);
             io.emit('user:offline', { userId, lastSeenAt });
+            logPresence('info', 'presence.offline', { userId, reason: 'redis lease expired', socketsLeft: 0, lastSeenAt });
             void saveLastSeen(userId, lastSeenAt);
           }
         });
@@ -126,16 +128,19 @@ export function trackPresence(io) {
   io.httpServer.once('close', () => { if (timer) clearInterval(timer); });
 
   return {
-    online(userId) {
+    online(userId, logDetails) {
       localUsers.add(userId);
       pendingOffline.delete(userId);
       void enqueue(async () => {
         if (!localUsers.has(userId)) return;
         await withRedis((client) => refreshLeases(client, [userId], Date.now()));
-        if (localUsers.has(userId)) io.emit('user:online', { userId });
+        if (localUsers.has(userId)) {
+          io.emit('user:online', { userId });
+          logPresence('info', 'presence.online', logDetails());
+        }
       });
     },
-    offline(userId) {
+    offline(userId, logDetails) {
       const lastSeenAt = new Date();
       localUsers.delete(userId);
       void saveLastSeen(userId, lastSeenAt);
@@ -148,6 +153,7 @@ export function trackPresence(io) {
         if (localUsers.has(userId)) return;
         if (redis && !cleared) pendingOffline.add(userId);
         io.emit('user:offline', { userId, lastSeenAt });
+        logPresence('info', 'presence.offline', { ...logDetails(), lastSeenAt });
       });
     },
   };
