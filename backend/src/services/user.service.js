@@ -1,3 +1,4 @@
+import { populatePresence } from './presence.service.js';
 import { User } from '../models/user.model.js';
 import { ApiError } from '../utils/apiError.js';
 import { getProfileName } from '../utils/profileName.js';
@@ -8,6 +9,7 @@ export const getUserProfile = async (userId) => {
   if (!user) {
     throw new ApiError(404, 'Không tìm thấy thông tin người dùng');
   }
+  await populatePresence([user]);
   return user;
 };
 
@@ -33,6 +35,7 @@ export const updateUserProfile = async (userId, { fullName, familyName, givenNam
     throw new ApiError(404, 'Không tìm thấy thông tin người dùng');
   }
 
+  await populatePresence([user]);
   return user;
 };
 
@@ -50,5 +53,6 @@ export const searchUsers = async (currentUserId, searchQuery) => {
     .select('_id username fullName email avatar isOnline lastSeenAt')
     .limit(20);
 
+  await populatePresence(users);
   return users;
 };

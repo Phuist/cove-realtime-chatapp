@@ -1,3 +1,4 @@
+import { populatePresence } from './presence.service.js';
 import { Conversation } from '../models/conversation.model.js';
 import { isObjectIdOrHexString } from 'mongoose';
 import { User } from '../models/user.model.js';
@@ -51,6 +52,7 @@ export const getOrCreateDirectConversation = async (userId1, userId2) => {
     );
   }
 
+  await populatePresence(conversation.members);
   return conversation;
 };
 
@@ -67,6 +69,7 @@ export const getUserConversations = async (userId) => {
     })
     .sort({ updatedAt: -1 });
 
+  await populatePresence(conversations.flatMap((conversation) => conversation.members));
   return conversations;
 };
 
@@ -108,6 +111,7 @@ export const createGroupConversation = async ({ creatorId, groupName, groupAvata
     .populate('members', '_id username fullName email avatar isOnline lastSeenAt')
     .populate('groupAdmin', '_id username fullName avatar');
 
+  await populatePresence(populatedConversation?.members ?? []);
   return populatedConversation;
 };
 
@@ -143,7 +147,7 @@ export const addGroupMembers = async ({ conversationId, adminId, newMemberIds })
 
   await conversation.save();
 
-  return await Conversation.findById(conversationId)
+  const updatedConversation = await Conversation.findById(conversationId)
     .populate('members', '_id username fullName email avatar isOnline lastSeenAt')
     .populate('groupAdmin', '_id username fullName avatar')
     .populate({
@@ -153,6 +157,8 @@ export const addGroupMembers = async ({ conversationId, adminId, newMemberIds })
         select: '_id username fullName',
       },
     });
+  await populatePresence(updatedConversation?.members ?? []);
+  return updatedConversation;
 };
 
 export const removeGroupMember = async ({ conversationId, requesterId, targetUserId }) => {
@@ -185,7 +191,7 @@ export const removeGroupMember = async ({ conversationId, requesterId, targetUse
 
   await conversation.save();
 
-  return await Conversation.findById(conversationId)
+  const updatedConversation = await Conversation.findById(conversationId)
     .populate('members', '_id username fullName email avatar isOnline lastSeenAt')
     .populate('groupAdmin', '_id username fullName avatar')
     .populate({
@@ -195,6 +201,8 @@ export const removeGroupMember = async ({ conversationId, requesterId, targetUse
         select: '_id username fullName',
       },
     });
+  await populatePresence(updatedConversation?.members ?? []);
+  return updatedConversation;
 };
 
 export const updateGroupInfo = async ({ conversationId, requesterId, groupName, groupAvatar }) => {
@@ -226,7 +234,7 @@ export const updateGroupInfo = async ({ conversationId, requesterId, groupName, 
 
   await conversation.save();
 
-  return await Conversation.findById(conversationId)
+  const updatedConversation = await Conversation.findById(conversationId)
     .populate('members', '_id username fullName email avatar isOnline lastSeenAt')
     .populate('groupAdmin', '_id username fullName avatar')
     .populate({
@@ -236,5 +244,7 @@ export const updateGroupInfo = async ({ conversationId, requesterId, groupName, 
         select: '_id username fullName',
       },
     });
+  await populatePresence(updatedConversation?.members ?? []);
+  return updatedConversation;
 };
 

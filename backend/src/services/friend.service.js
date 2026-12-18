@@ -1,3 +1,4 @@
+import { populatePresence } from './presence.service.js';
 import { FriendRequest } from '../models/friendRequest.model.js';
 import { User } from '../models/user.model.js';
 import { ApiError } from '../utils/apiError.js';
@@ -98,6 +99,10 @@ export const getFriendRequests = async (currentUserId) => {
     status: 'pending',
   }).populate('receiver', '_id username fullName email avatar isOnline lastSeenAt');
 
+  await populatePresence([
+    ...receivedRequests.map((request) => request.sender),
+    ...sentRequests.map((request) => request.receiver),
+  ]);
   return { receivedRequests, sentRequests };
 };
 
@@ -124,5 +129,6 @@ export const getFriendsList = async (currentUserId) => {
     };
   });
 
+  await populatePresence(friends);
   return friends;
 };

@@ -54,7 +54,14 @@ export const useChatStore = create<ChatState>((set) => ({
   isLoadingConversations: false,
   isLoadingMessages: false,
 
-  setConversations: (conversations) => set({ conversations }),
+  setConversations: (conversations) => set((state) => {
+    const active = state.activeConversation;
+    const refreshed = conversations.find((conversation) => conversation._id === active?._id);
+    return {
+      conversations,
+      activeConversation: active && refreshed ? { ...active, members: refreshed.members } : active,
+    };
+  }),
 
   setActiveConversation: (activeConversation) => set({ activeConversation }),
 
