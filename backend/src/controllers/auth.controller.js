@@ -8,6 +8,8 @@ import {
 } from '../services/auth.service.js';
 import { registerSchema, loginSchema } from '../validators/auth.validator.js';
 import { ApiResponse } from '../utils/apiResponse.js';
+import { ApiError } from '../utils/apiError.js';
+import { beginLoginAttempt, resetLoginAttempts } from '../services/loginRateLimit.service.js';
 
 const COOKIE_OPTIONS = {
   httpOnly: true,
@@ -45,7 +47,13 @@ export const register = async (req, res, next) => {
 export const login = async (req, res, next) => {
   try {
     const validatedData = loginSchema.parse(req.body);
+    const attempt = await beginLoginAttempt(validatedData.email);
+    if (attempt?.retryAfter > 0) {
+      res.set('Retry-After', String(attempt.retryAfter));
+      throw new ApiError(429, `Bạn đã thử đăng nhập quá nhiều lần. Vui lòng thử lại sau ${attempt.retryAfter} giây.`);
+    }
     const { user, accessToken, refreshToken } = await loginUser(validatedData);
+    await resetLoginAttempts(attempt);
 
     res.cookie('refreshToken', refreshToken, COOKIE_OPTIONS);
 
