@@ -39,6 +39,7 @@ export const MessageList = ({ conversationId, recentlySeen }: MessageListProps) 
   const { initCall } = useWebRTC();
   const {
     messages,
+    messageLoadErrors,
     activeConversation,
     typingUsers,
     prependOlderMessages,
@@ -62,7 +63,6 @@ export const MessageList = ({ conversationId, recentlySeen }: MessageListProps) 
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
-  const isLoading = messages[conversationId] === undefined;
   const currentMessages = messages[conversationId] ?? [];
   const nextCursor = cursors[conversationId] ?? null;
   const hasMore = hasMoreMap[conversationId] ?? false;
@@ -188,12 +188,9 @@ export const MessageList = ({ conversationId, recentlySeen }: MessageListProps) 
     return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
   };
 
-  if (isLoading) {
-    return (
-      <div className="flex-1 flex items-center justify-center p-6 bg-background">
-        <Loader2 className="w-8 h-8 text-primary animate-spin" />
-      </div>
-    );
+  const loadError = messageLoadErrors[conversationId];
+  if (messages[conversationId] === undefined && loadError) {
+    return <p role="alert" className="flex-1 bg-background px-4 py-12 text-center text-sm text-destructive">{loadError}</p>;
   }
 
   return (

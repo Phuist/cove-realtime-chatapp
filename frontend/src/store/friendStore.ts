@@ -7,13 +7,13 @@ interface FriendState {
   receivedRequests: FriendRequestItem[];
   sentRequests: FriendRequestItem[];
   searchResults: User[];
-  isLoading: boolean;
+  friendsStatus: 'loading' | 'ready' | 'error';
 
   setFriends: (friends: FriendUser[]) => void;
   setReceivedRequests: (requests: FriendRequestItem[]) => void;
   setSentRequests: (requests: FriendRequestItem[]) => void;
   setSearchResults: (users: User[]) => void;
-  setIsLoading: (isLoading: boolean) => void;
+  setFriendsLoadFailed: () => void;
 
   updateUserPresence: (userId: string, isOnline: boolean, lastSeenAt?: string) => void;
   removeReceivedRequest: (requestId: string) => void;
@@ -25,13 +25,13 @@ export const useFriendStore = create<FriendState>((set) => ({
   receivedRequests: [],
   sentRequests: [],
   searchResults: [],
-  isLoading: false,
+  friendsStatus: 'loading',
 
-  setFriends: (friends) => set({ friends }),
+  setFriends: (friends) => set({ friends, friendsStatus: 'ready' }),
   setReceivedRequests: (receivedRequests) => set({ receivedRequests }),
   setSentRequests: (sentRequests) => set({ sentRequests }),
   setSearchResults: (searchResults) => set({ searchResults }),
-  setIsLoading: (isLoading) => set({ isLoading }),
+  setFriendsLoadFailed: () => set((state) => state.friendsStatus === 'ready' ? state : { friendsStatus: 'error' }),
 
   updateUserPresence: (userId, isOnline, lastSeenAt) =>
     set((state) => ({

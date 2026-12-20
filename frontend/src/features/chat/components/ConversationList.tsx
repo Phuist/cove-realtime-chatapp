@@ -7,11 +7,13 @@ import { useFriendStore } from '../../../store/friendStore';
 import { UserAvatar } from '../../../components/shared/UserAvatar';
 import { getOrCreateDirectConversationApi, type ConversationItem } from '../api';
 import { CreateGroupModal } from './CreateGroupModal';
+import { SidebarSkeletonRows } from './ChatSkeletons';
 
 export const ConversationList = ({ onOpenFriendsModal }: { onOpenFriendsModal: () => void }) => {
   const userId = useAuthStore((state) => state.user?._id);
-  const { conversations, activeConversation, setActiveConversation, updateConversation } = useChatStore();
+  const { conversations, conversationsStatus, activeConversation, setActiveConversation, updateConversation } = useChatStore();
   const friends = useFriendStore((state) => state.friends);
+  const friendsStatus = useFriendStore((state) => state.friendsStatus);
   const [query, setQuery] = useState('');
   const [creatingGroup, setCreatingGroup] = useState(false);
   const [openingFriend, setOpeningFriend] = useState<string | null>(null);
@@ -32,6 +34,9 @@ export const ConversationList = ({ onOpenFriendsModal }: { onOpenFriendsModal: (
   const groups = conversations.filter((conversation) => conversation.isGroup && matches(conversation.groupName || 'Nhóm trò chuyện'));
   const usernameQuery = search.replace(/^@/, '');
   const contacts = [...direct.values()].filter(({ person }) => person.username.toLowerCase().includes(usernameQuery));
+  const contactsStatus = conversationsStatus === 'loading' || friendsStatus === 'loading'
+    ? 'loading'
+    : conversationsStatus === 'error' || friendsStatus === 'error' ? 'error' : 'ready';
   const isSelected = (conversation?: ConversationItem) => Boolean(conversation && activeConversation?._id === conversation._id);
   const unread = (conversation?: ConversationItem) => userId ? conversation?.unreadCount?.[userId] ?? 0 : 0;
   const badge = (count: number) => count > 0 && (
@@ -83,7 +88,14 @@ export const ConversationList = ({ onOpenFriendsModal }: { onOpenFriendsModal: (
             {badge(unread(conversation))}
           </button>
         ))}
-        {!groups.length && <p className="px-2.5 py-2 text-xs text-muted-foreground">{search ? 'Không tìm thấy nhóm' : 'Chưa có nhóm chat'}</p>}
+        {!groups.length && (
+          <SidebarListFeedback
+            status={conversationsStatus}
+            loadingLabel="Đang tải nhóm chat"
+            errorLabel="Không thể tải nhóm chat"
+            emptyLabel={search ? 'Không tìm thấy nhóm' : 'Chưa có nhóm chat'}
+          />
+        )}
       </section>
 
       <section className="mt-4" aria-labelledby="cove-friends">
@@ -106,9 +118,37 @@ export const ConversationList = ({ onOpenFriendsModal }: { onOpenFriendsModal: (
             {badge(unread(conversation))}
           </button>
         ))}
-        {!contacts.length && <p className="px-2.5 py-2 text-xs text-muted-foreground">{usernameQuery ? 'Không tìm thấy username phù hợp' : 'Chưa có bạn bè'}</p>}
+        {!contacts.length && (
+          <SidebarListFeedback
+            status={contactsStatus}
+            loadingLabel="Đang tải danh sách bạn bè"
+            errorLabel="Không thể tải danh sách bạn bè"
+            emptyLabel={usernameQuery ? 'Không tìm thấy username phù hợp' : 'Chưa có bạn bè'}
+            withAvatars
+          />
+        )}
       </section>
       <CreateGroupModal isOpen={creatingGroup} onClose={() => setCreatingGroup(false)} />
     </div>
   );
 };
+
+function SidebarListFeedback({ status, loadingLabel, errorLabel, emptyLabel, withAvatars }: {
+  status: 'loading' | 'error' | 'ready';
+  loadingLabel: string;
+  errorLabel: string;
+  emptyLabel: string;
+  withAvatars?: boolean;
+}) {
+  if (status === 'loading') {
+    return (
+      <div role="status">
+        <span className="sr-only">{loadingLabel}</span>
+        <SidebarSkeletonRows withAvatars={withAvatars} />
+      </div>
+    );
+  }
+
+  if (status === 'error') return <p role="alert" className="px-2.5 py-2 text-xs text-destructive">{errorLabel}</p>;
+  return <p className="px-2.5 py-2 text-xs text-muted-foreground">{emptyLabel}</p>;
+}

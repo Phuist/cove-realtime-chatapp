@@ -4,6 +4,7 @@ import { useOutletContext } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
 import { useChatStore } from '../store/chatStore';
 import { ChatHeader } from '../features/chat/components/ChatHeader';
+import { ConversationSkeleton } from '../features/chat/components/ChatSkeletons';
 import { MessageList } from '../features/chat/components/MessageList';
 import { MessageInput } from '../features/chat/components/MessageInput';
 import {
@@ -25,8 +26,13 @@ export const ChatAppPage = () => {
   const [recentlySeen, setRecentlySeen] = useState<ReadonlyMap<string, symbol>>(() => new Map());
   const {
     activeConversation: selectedConversation,
+    messages,
+    messageLoadErrors,
+    setActiveConversation,
     setConversations,
+    setConversationsLoadFailed,
     setMessages,
+    setMessageLoadError,
     addMessage,
     updateConversation,
     updateSingleMessageInStore,
@@ -60,7 +66,11 @@ export const ChatAppPage = () => {
           }
           setConversations(allowed);
         })
-        .catch((error) => { if (isCurrent()) console.error('Lỗi khi tải cuộc trò chuyện:', error); });
+        .catch((error) => {
+          if (!isCurrent()) return;
+          setConversationsLoadFailed();
+          console.error('Lỗi khi tải cuộc trò chuyện:', error);
+        });
     };
     socket?.on('connect', loadConversations);
     loadConversations();
@@ -68,7 +78,7 @@ export const ChatAppPage = () => {
       revision++;
       socket?.off('connect', loadConversations);
     };
-  }, [isCurrentSession, removeConversationFromStore, setConversations, userId]);
+  }, [isCurrentSession, removeConversationFromStore, setConversations, setConversationsLoadFailed, userId]);
 
   const conversationId = activeConversation?._id;
   useEffect(() => {
@@ -77,18 +87,22 @@ export const ChatAppPage = () => {
     let cancelled = false;
     const canApply = () => !cancelled && isCurrentSession() &&
       useChatStore.getState().activeConversation?._id === conversationId;
+    setMessageLoadError(conversationId);
     void getMessagesApi(conversationId)
       .then(({ data }) => {
         if (canApply()) setMessages(conversationId, data.messages, data.nextCursor, data.hasMore);
       })
       .catch((error) => {
         if (!canApply()) return;
+        const errorMessage = getApiErrorMessage(error, 'Không thể tải lịch sử tin nhắn');
         if (isAxiosError(error) && [403, 404].includes(error.response?.status ?? 0)) {
           removeConversationFromStore(conversationId);
+          toast.error(errorMessage);
         } else if (!useChatStore.getState().messages[conversationId]) {
-          setMessages(conversationId, [], null, false);
+          setMessageLoadError(conversationId, errorMessage);
+        } else {
+          toast.error(errorMessage);
         }
-        toast.error(getApiErrorMessage(error, 'Lỗi khi tải lịch sử tin nhắn'));
       });
 
     const socket = getSocket();
@@ -108,7 +122,7 @@ export const ChatAppPage = () => {
       socket?.off('connect', join);
       if (socket?.connected) socket.emit('conversation:leave', { conversationId });
     };
-  }, [conversationId, isCurrentSession, markAsReadInStore, removeConversationFromStore, setMessages, userId]);
+  }, [conversationId, isCurrentSession, markAsReadInStore, removeConversationFromStore, setMessages, setMessageLoadError, userId]);
 
   // Global Socket Listeners for Realtime Messaging
   useEffect(() => {
@@ -264,11 +278,15 @@ export const ChatAppPage = () => {
   return (
       <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-background">
         {activeConversation ? (
-          <>
+          conversationId && messages[conversationId] === undefined && !messageLoadErrors[conversationId] ? (
+            <ConversationSkeleton isGroup={activeConversation.isGroup} onBack={() => setActiveConversation(null)} />
+          ) : (
+            <>
               <ChatHeader key={`header-${activeConversation._id}`} conversation={activeConversation} />
               <MessageList key={`list-${activeConversation._id}`} conversationId={activeConversation._id} recentlySeen={recentlySeen} />
               <MessageInput key={`input-${activeConversation._id}`} conversationId={activeConversation._id} />
-          </>
+            </>
+          )
         ) : (
           /* Empty Chat State */
           <div className="flex-1 flex flex-col items-center justify-center text-center p-8 bg-muted/10 select-none space-y-4">
