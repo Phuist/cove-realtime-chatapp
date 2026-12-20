@@ -192,10 +192,14 @@ export const initCall = async (
       toUserId: targetUserId,
       conversationId: targetConversationId,
       callType,
-    }, (error: Error | null, result?: { ok: boolean; reason?: 'busy' }) => {
+    }, (error: Error | null, result?: { ok: boolean; reason?: 'busy' | 'offline' }) => {
       const call = useCallStore.getState();
       if ((!error && result?.ok) || call.localStream !== stream || call.callStatus !== 'calling') return;
-      endCall(result?.reason === 'busy' ? 'Đối phương đang bận' : 'Không thể bắt đầu cuộc gọi');
+      const inviteErrorMessages = {
+        busy: 'Đối phương đang bận',
+        offline: 'Đối phương đang ngoại tuyến',
+      };
+      endCall(result?.reason ? inviteErrorMessages[result.reason] : 'Không thể bắt đầu cuộc gọi');
     });
   } catch (err) {
     console.error('Lỗi khi truy cập camera/mic:', err);
