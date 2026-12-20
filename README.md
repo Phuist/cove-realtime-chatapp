@@ -1,182 +1,116 @@
-# 🟢 WhatsApp Clone — Web Application
+# Cove
 
-Một ứng dụng trò chuyện thời gian thực (Real-time Web Messaging Application) được xây dựng dựa trên các tính năng cốt lõi của WhatsApp. Dự án áp dụng kiến trúc chuẩn RESTful API, Socket.io cho truyền tải dữ liệu thời gian thực và WebRTC cho kết nối cuộc gọi video trực tiếp.
+Cove là ứng dụng web nhắn tin thời gian thực dành cho trò chuyện 1-1 và nhóm. Người dùng có thể tìm bạn bằng username, gửi tin nhắn và tệp đính kèm, hoặc gọi thoại và video ngay trong trình duyệt.
 
----
+## Tính năng
 
-## 🌟 Tính Năng Nổi Bật (Key Features)
+- **Tài khoản và bạn bè** · Đăng ký với họ, tên và username duy nhất, đăng nhập bằng email, chỉnh hồ sơ và ảnh đại diện. Gửi, chấp nhận hoặc từ chối lời mời kết bạn với cập nhật realtime.
+- **Hội thoại** · Chat 1-1 và nhóm, quản lý thành viên, gửi văn bản, ảnh và tệp. Hỗ trợ trạng thái đang gõ, đã xem, số tin chưa đọc, phân trang lịch sử, thả cảm xúc, sửa và thu hồi tin nhắn.
+- **Cuộc gọi** · Gọi thoại hoặc video 1-1 qua WebRTC. Cove báo khi người nhận đang ngoại tuyến và ghi cuộc gọi nhỡ nếu chuông reo 30 giây mà chưa được trả lời.
+- **Giao diện** · Bố cục cho desktop và điện thoại, chế độ sáng/tối và skeleton khi khôi phục phiên hoặc tải dữ liệu chat.
 
-### 🔑 1. Xác thực & Bảo mật (Authentication & Security)
+## Kiến trúc
 
-- **Đăng ký / Đăng nhập**. Khi đăng ký, Họ và Tên tạo thành tên hiển thị, username phải duy nhất và mật khẩu phải có ít nhất 8 ký tự. Người dùng đăng nhập bằng email và mật khẩu.
-- **Phiên làm việc JWT**: Quản lý phiên bằng **Access Token** (ngắn hạn) và **Refresh Token** (dài hạn, lưu an toàn trong `HTTP-Only Cookie`).
-- **Tự động phục hồi phiên**: Khôi phục trạng thái đăng nhập tự động mà không bắt người dùng đăng nhập lại khi F5 hoặc mở lại trình duyệt.
+| Thành phần | Công nghệ và vai trò |
+| --- | --- |
+| Frontend | React, TypeScript, Vite, Tailwind CSS và Zustand |
+| Backend | Node.js và Express phục vụ REST API. Socket.IO chuyển tin nhắn, sự kiện bạn bè, trạng thái online và tín hiệu cuộc gọi |
+| Dữ liệu | MongoDB và Mongoose lưu tài khoản, bạn bè, hội thoại, tin nhắn và thông tin tệp |
+| Trạng thái tạm thời | Redis đếm lượt thử đăng nhập và lưu trạng thái online có thời hạn |
+| Tệp đính kèm | Backend nhận tệp qua Multer và lưu vào bucket Supabase Storage riêng tư. Giới hạn 25 MiB mỗi tệp |
+| Xác thực | JWT access token cho API và Socket.IO. Refresh token dùng cookie `HttpOnly` để khôi phục phiên |
 
-### 👥 2. Hồ sơ cá nhân & Bạn bè (User Profile & Friends)
+Mã giao diện nằm trong [`frontend/`](frontend/). REST API, dịch vụ và socket handlers nằm trong [`backend/`](backend/). File [`compose.yaml`](compose.yaml) dùng để chạy Redis cục bộ. MongoDB chạy riêng hoặc dùng MongoDB Atlas.
 
-- **Hồ sơ cá nhân**: Xem và cập nhật tên hiển thị, hình đại diện (avatar).
-- **Tìm kiếm người dùng**: Tìm bạn theo username. Họ và tên được dùng làm tên hiển thị.
-- **Quản lý lời mời kết bạn**: Gửi, hủy, chấp nhận hoặc từ chối lời mời kết bạn.
-- **Trạng thái Online/Offline**: Cập nhật trạng thái bạn bè theo thời gian thực (realtime presence indicator).
+## Chạy cục bộ
 
-### 💬 3. Trò chuyện Thời gian thực (Real-time Chat 1-1 & Group)
+Cần Node.js 22.13 trở lên trong dòng 22 hoặc Node.js 24, npm và Docker Compose. Chuẩn bị MongoDB và một project Supabase nếu muốn thử ảnh đại diện hoặc tệp đính kèm.
 
-- **Chat 1-1**: Tự động khởi tạo hoặc tái sử dụng cuộc hội thoại cá nhân.
-- **Chat Nhóm (Group Chat)**: Tạo nhóm chat từ 3 thành viên trở lên, đặt tên nhóm, ảnh đại diện nhóm và quản lý thành viên (thêm/xóa thành viên, rời nhóm, phân quyền Admin).
-- **Gửi đa phương tiện**: Hỗ trợ gửi tin nhắn văn bản, hình ảnh và tài liệu/file đính kèm (`Multer` / `Supabase Storage`).
-- **Trạng thái "Đã xem" (Seen Status)**: Hiển thị thời gian và trạng thái đọc tin nhắn của từng người trong cuộc trò thoại.
-- **Chỉ báo đang gõ (Typing Indicator)**: Hiển thị hiệu ứng bạn bè đang nhập tin nhắn.
-- **Số tin chưa đọc (Unread Count)**: Hiển thị badge số tin nhắn chưa đọc cho từng cuộc hội thoại.
-- **Phân trang lịch sử tin nhắn**: Cuộn lên trên để tải thêm tin nhắn cũ (Infinite scroll pagination).
+### 1. Clone repo và chạy Redis
 
-### ❤️ 4. Tương tác & Thao tác tin nhắn (Message Interactions)
+~~~bash
+git clone https://github.com/Phuist/cove-realtime-chatapp.git
+cd cove-realtime-chatapp
+docker compose up -d redis
+docker compose exec redis redis-cli ping
+~~~
 
-- **Thả cảm xúc (Reactions)**: Thả biểu cảm emoji (❤️, 👍, 😂,...) vào từng tin nhắn.
-- **Chỉnh sửa tin nhắn (Edit)**: Sửa nội dung tin nhắn đã gửi kèm nhãn "Đã chỉnh sửa".
-- **Thu hồi tin nhắn (Delete)**: Thu hồi tin nhắn realtime cho tất cả thành viên trong cuộc trò chuyện.
+Lệnh cuối trả `PONG` khi Redis đã sẵn sàng. Nếu dùng Redis Insight, kết nối tới `127.0.0.1:6379`.
 
-### 📹 5. Cuộc gọi Video trực tiếp (WebRTC Video Call)
+### 2. Cấu hình và chạy backend
 
-- **Gọi Video 1-1**: Kết nối cuộc gọi mặt đối mặt trực tiếp Peer-to-Peer sử dụng **WebRTC** và Socket.io signaling server.
-- **Bộ điều khiển cuộc gọi**: Bật/tắt micro, bật/tắt camera, nhận diện cuộc gọi đến (Incoming Call modal), xử lý trạng thái đối phương bận hoặc từ chối cuộc gọi.
+Tạo file `backend/.env` theo mẫu sau rồi thay các giá trị minh họa trước khi chạy:
 
----
+~~~dotenv
+PORT=5000
+CLIENT_URL=http://localhost:5173
+MONGODB_URI=mongodb://127.0.0.1:27017/cove
+REDIS_URL=redis://127.0.0.1:6379
+ACCESS_TOKEN_SECRET=<khoa-access-token>
+REFRESH_TOKEN_SECRET=<khoa-refresh-token>
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_SECRET_KEY=<secret-key-cua-supabase>
+SUPABASE_STORAGE_BUCKET=cove-media
+~~~
 
-## 🛠️ Công Nghệ Sử Dụng (Tech Stack)
+- **MongoDB** · Khởi chạy MongoDB local hoặc dùng URI của Atlas.
+- **JWT** · Tạo hai khóa riêng biệt bằng cách chạy lệnh dưới đây hai lần. Đặt mỗi khóa vào đúng biến của backend.
+- **Supabase** · Tạo bucket riêng tư `cove-media` với giới hạn ít nhất 25 MiB. Nếu chỉ thử chat văn bản, có thể bỏ các biến Supabase. Lưu secret của Supabase và khóa JWT trong cấu hình backend.
 
-### **Frontend (Web App)**
+~~~bash
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+~~~
 
-- **Core Framework**: React 19 + TypeScript + Vite.
-- **State Management**: Zustand (`authStore`, `chatStore`, `friendStore`, `callStore`).
-- **Routing**: React Router DOM v7 (Protected Routes & Auth Layout).
-- **UI & Styling**: TailwindCSS v4, Radix UI primitives / Shadcn UI, Lucide Icons.
-- **Realtime & Media**: `socket.io-client`, WebRTC (`RTCPeerConnection`), `sonner` (Toast Notifications).
+Từ thư mục gốc của repo, chạy:
 
-### **Backend (API & Socket Server)**
+~~~bash
+cd backend
+npm ci
+npm run dev
+~~~
 
-- **Runtime & Framework**: Node.js (ES Modules) + Express.js.
-- **Database**: MongoDB + Mongoose ODM.
-- **Realtime Engine**: Socket.io Server (Routing events: Presence, Messaging, Call Signaling).
-- **Authentication**: JSON Web Token (JWT), `bcryptjs`, `cookie-parser`.
-- **File & Media Storage**: Multer & Supabase Storage với bucket riêng tư.
-- **Validation**: Zod schema validation.
+### 3. Cấu hình và chạy frontend
 
----
+Tạo file `frontend/.env`:
 
-## 📁 Cấu Trúc Thư Mục (Project Structure)
+~~~dotenv
+VITE_API_URL=http://localhost:5000/api
+VITE_SOCKET_URL=http://localhost:5000
+~~~
 
-```text
-whatsapp-clone/
-├── backend/                     # Backend Node.js Express & Socket Server
-│   ├── server.js                # Entry point khởi chạy HTTP & Socket Server
-│   └── src/
-│       ├── config/              # Kết nối DB (MongoDB) & Biến môi trường
-│       ├── controllers/         # Xử lý Business Logic (Auth, User, Friend, Conversation, Upload)
-│       ├── middlewares/         # Middleware Authenticate JWT, Upload, Error Handling
-│       ├── models/              # Mongoose Schemas (User, Conversation, Message, FriendRequest)
-│       ├── routes/              # Routes định tuyến RESTful API
-│       ├── services/            # Tầng dịch vụ (Auth service, JWT helper)
-│       ├── sockets/             # Xử lý các sự kiện Socket.io (Presence, Message, Call)
-│       └── utils/               # ApiError, ApiResponse helpers
-│
-├── frontend/                    # Frontend React Web Application
-│   ├── src/
-│   │   ├── components/          # Reusable UI & Shared components
-│   │   ├── features/            # Các module chức năng (Auth, Chat, Friends, Profile, Call)
-│   │   ├── layouts/             # AppLayout (Nav Rail) & AuthLayout
-│   │   ├── lib/                 # Socket connection & Axios client setup
-│   │   ├── pages/               # Trang SignIn, SignUp, ChatAppPage
-│   │   ├── routes/              # AppRouter & ProtectedRoute wrapper
-│   │   └── store/               # Zustand Global State Management
-│   ├── index.html
-│   └── vite.config.ts
-│
-└── docs/                        # Tài liệu đặc tả dự án chi tiết (PRD, SRS, App Flow, UI/UX,...)
-```
+Trong terminal khác, từ thư mục gốc của repo, chạy:
 
----
+~~~bash
+cd frontend
+npm ci
+npm run dev
+~~~
 
-## 🚀 Hướng Dẫn Cài Đặt & Khởi Chạy (Getting Started)
+| Địa chỉ local | Dùng để |
+| --- | --- |
+| [http://localhost:5173](http://localhost:5173) | Mở Cove |
+| [http://localhost:5000/api/health](http://localhost:5000/api/health) | Kiểm tra HTTP server |
+| [http://localhost:5000/api-docs/](http://localhost:5000/api-docs/) | Xem tài liệu Swagger cho 29 REST API |
+| [OpenAPI JSON](http://localhost:5000/api-docs/openapi.json) | Import tài liệu vào Postman |
 
-### **Yêu cầu môi trường (Prerequisites)**
+### Thử nhanh
 
-- **Node.js**. Dùng Node.js `22.13+` trong dòng 22 hoặc Node.js `24 LTS`.
-- **npm** hoặc **yarn**
-- **MongoDB**: Cơ sở dữ liệu MongoDB Local hoặc [MongoDB Atlas](https://www.mongodb.com/cloud/atlas)
+Đăng ký hai tài khoản trong hai hồ sơ trình duyệt riêng, hoặc dùng một cửa sổ thường và một cửa sổ ẩn danh. Tìm nhau theo username, chấp nhận lời mời và thử gửi tin nhắn, thả cảm xúc hoặc gọi thoại.
 
----
+Trong Redis Insight, lọc `cove:presence:user:*` để quan sát trạng thái online. Lọc `cove:login:attempts:*` để xem bộ đếm đăng nhập. Khi Redis được cấu hình, sau 5 lượt thử sai trong 5 phút, lượt tiếp theo với cùng email trả `429`.
 
-### **1. Khởi chạy Backend**
+## Build và triển khai
 
-1. Chuyển vào thư mục `backend`:
-   ```bash
-   cd backend
-   ```
-2. Cài đặt các gói phụ thuộc:
-   ```bash
-   npm ci
-   ```
-3. Tạo file `.env` tại thư mục `backend` và cấu hình các biến môi trường:
-   ```env
-   PORT=5000
-   MONGODB_URI=mongodb://127.0.0.1:27017/whatsapp_clone
-   ACCESS_TOKEN_SECRET=
-   REFRESH_TOKEN_SECRET=
-   CLIENT_URL=http://localhost:5173
-   REDIS_URL=redis://127.0.0.1:6379
-   SUPABASE_URL=https://your-project.supabase.co
-   SUPABASE_SECRET_KEY=
-   SUPABASE_STORAGE_BUCKET=cove-media
-   ```
-   Tạo bucket riêng tư `cove-media` trong Supabase, đặt giới hạn ít nhất 25 MiB và lưu secret key vào cấu hình backend.
+Kiểm tra frontend từ thư mục `frontend/`:
 
-   Chạy lệnh sau hai lần để tạo hai khóa JWT riêng cho `ACCESS_TOKEN_SECRET` và `REFRESH_TOKEN_SECRET`. Lưu các khóa trong `.env` của môi trường đang chạy.
+~~~bash
+npm run lint
+npm run build
+~~~
 
-   ```bash
-   node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
-   ```
-4. Khởi chạy server ở chế độ Development:
-   ```bash
-   docker compose -f ../compose.yaml up -d redis
-   npm run dev
-   ```
-   > Backend sẽ chạy tại: `http://localhost:5000`
+Build tạo thư mục `frontend/dist/`. Backend chạy bằng `npm start` từ thư mục `backend/`.
 
-   Trong Redis Insight, lọc `cove:presence:user:*` để xem người dùng đang kết nối. Backend gia hạn key mỗi 20 giây, mỗi key có TTL 60 giây.
-
-   Khi có `REDIS_URL`, mỗi email có tối đa 5 lượt thử đăng nhập trong 5 phút, tính từ lượt đầu tiên. Vượt ngưỡng trả `429` với header `Retry-After`. Đăng nhập thành công xóa bộ đếm. Trong Redis Insight, lọc `cove:login:attempts:*` để xem số lượt và TTL. Nếu Redis tạm thời mất kết nối, yêu cầu đăng nhập mới trả `503`.
-
-#### Xem tài liệu REST API bằng Swagger
-
-- Mở [Swagger UI](http://localhost:5000/api-docs/) sau khi backend chạy để xem danh sách endpoint, tham số và phản hồi. Có thể import [OpenAPI JSON](http://localhost:5000/api-docs/openapi.json) vào Postman.
-- Swagger bật mặc định ở môi trường phát triển và tắt khi `NODE_ENV=production`. Đặt `SWAGGER_ENABLED=true` trong cấu hình backend để bật trên bản demo, hoặc `SWAGGER_ENABLED=false` để tắt ở mọi môi trường.
-- Swagger mô tả REST API. Socket.IO và WebRTC dùng giao thức riêng.
-
----
-
-### **2. Khởi chạy Frontend**
-
-1. Mở một terminal mới và chuyển vào thư mục `frontend`:
-   ```bash
-   cd frontend
-   ```
-2. Cài đặt các gói phụ thuộc:
-   ```bash
-   npm ci
-   ```
-3. Tạo file `.env` tại thư mục `frontend`:
-   ```env
-   VITE_API_URL=http://localhost:5000/api
-   VITE_SOCKET_URL=http://localhost:5000
-   ```
-4. Khởi chạy ứng dụng Web ở chế độ Development:
-   ```bash
-   npm run dev
-   ```
-   > Frontend sẽ chạy tại: `http://localhost:5173`
-
----
-
-## 📝 Giấy Phép (License)
-
-Dự án này phục vụ cho mục đích học tập và nghiên cứu.
+- Khi deploy từ GitHub, chọn nhánh `main`. Đặt `VITE_API_URL` và `VITE_SOCKET_URL` theo địa chỉ backend khi build frontend. Đặt `CLIENT_URL` của backend thành origin thực tế của frontend.
+- Cấu hình MongoDB, Redis, Supabase và hai khóa JWT bằng biến môi trường của backend. Kiểm tra đăng nhập và khôi phục phiên sau khi tải lại trang trên URL production.
+- Swagger bật mặc định ở dev. Ở production, đặt `SWAGGER_ENABLED=true` nếu muốn mở trang tài liệu cho bản demo.
+- Dùng HTTPS cho bản deploy để trình duyệt có thể cấp quyền micro và camera. Cove hiện cấu hình máy chủ STUN cho WebRTC. Khả năng thiết lập kết nối trực tiếp còn tùy mạng của hai bên. [MDN về quyền truy cập thiết bị](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia) · [MDN về STUN và TURN](https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API/Protocols)
