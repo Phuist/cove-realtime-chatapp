@@ -146,6 +146,12 @@ whatsapp-clone/
 
    Khi có `REDIS_URL`, mỗi email có tối đa 5 lượt thử đăng nhập trong 5 phút, tính từ lượt đầu tiên. Vượt ngưỡng trả `429` với header `Retry-After`. Đăng nhập thành công xóa bộ đếm. Trong Redis Insight, lọc `cove:login:attempts:*` để xem số lượt và TTL. Nếu Redis tạm thời mất kết nối, yêu cầu đăng nhập mới trả `503`.
 
+#### Xem tài liệu REST API bằng Swagger
+
+- Mở [Swagger UI](http://localhost:5000/api-docs/) sau khi backend chạy để xem danh sách endpoint, tham số và phản hồi. Có thể import [OpenAPI JSON](http://localhost:5000/api-docs/openapi.json) vào Postman.
+- Swagger bật mặc định ở môi trường phát triển và tắt khi `NODE_ENV=production`. Đặt `SWAGGER_ENABLED=true` trong cấu hình backend để bật trên bản demo, hoặc `SWAGGER_ENABLED=false` để tắt ở mọi môi trường.
+- Swagger mô tả REST API. Socket.IO và WebRTC dùng giao thức riêng.
+
 ---
 
 ### **2. Khởi chạy Frontend**
