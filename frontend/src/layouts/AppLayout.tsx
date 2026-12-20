@@ -165,7 +165,11 @@ export const AppLayout = () => {
     const handleEndedCall = ({ fromUserId, reason }: { fromUserId: string; reason?: string }) => {
       if (useCallStore.getState().remoteUserId !== fromUserId) return;
       cleanupWebRTC();
-      setEnded(reason === 'answered-elsewhere' ? 'Đã trả lời cuộc gọi ở tab khác' : 'Cuộc gọi đã kết thúc');
+      const endMessages: Record<string, string> = {
+        'answered-elsewhere': 'Đã trả lời cuộc gọi ở tab khác',
+        'no-answer': 'Cuộc gọi không được trả lời',
+      };
+      setEnded(endMessages[reason ?? ''] ?? 'Cuộc gọi đã kết thúc');
       scheduleCallReset();
     };
 

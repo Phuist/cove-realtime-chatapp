@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import { randomUUID } from 'node:crypto';
 import { User } from '../models/user.model.js';
 import { env } from '../config/env.js';
 import { ApiError } from '../utils/apiError.js';
@@ -20,6 +21,7 @@ export const generateTokens = (userId) => {
 
   const refreshToken = jwt.sign({ userId }, env.REFRESH_TOKEN_SECRET, {
     expiresIn: env.REFRESH_TOKEN_EXPIRES_IN,
+    jwtid: randomUUID(),
   });
 
   return { accessToken, refreshToken };
@@ -91,11 +93,7 @@ export const logoutUser = async (refreshToken) => {
 
   try {
     const decoded = jwt.verify(refreshToken, env.REFRESH_TOKEN_SECRET);
-    const user = await User.findById(decoded.userId);
-    if (user) {
-      user.refreshTokens = user.refreshTokens.filter((token) => token !== refreshToken);
-      await user.save();
-    }
+    await User.updateOne({ _id: decoded.userId }, { $pull: { refreshTokens: refreshToken } });
   } catch (err) {
     // Ignore error if token is expired or invalid during logout
   }
