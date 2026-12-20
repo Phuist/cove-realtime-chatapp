@@ -1,7 +1,9 @@
 import express from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
+import swaggerUi from 'swagger-ui-express';
 import { env } from './config/env.js';
+import { openapi } from './config/openapi.js';
 import { errorHandler } from './middlewares/error.middleware.js';
 import { ApiResponse } from './utils/apiResponse.js';
 
@@ -37,6 +39,17 @@ app.use('/api/users', userRoutes);
 app.use('/api/friends', friendRoutes);
 app.use('/api/conversations', conversationRoutes);
 app.use('/api/upload', uploadRoutes);
+
+if (env.SWAGGER_ENABLED ?? (process.env.NODE_ENV !== 'production')) {
+  const docsUrl = '/api-docs/openapi.json';
+  const options = {
+    customSiteTitle: 'Cove API',
+    customCss: '.swagger-ui .auth-wrapper, .swagger-ui .authorization__btn { display: none; }',
+    swaggerOptions: { url: docsUrl, validatorUrl: null, supportedSubmitMethods: [], persistAuthorization: false },
+  };
+  app.get(docsUrl, (_req, res) => res.json(openapi));
+  app.use('/api-docs', swaggerUi.serveFiles(null, options), swaggerUi.setup(null, options));
+}
 
 // Global error handler
 app.use(errorHandler);
