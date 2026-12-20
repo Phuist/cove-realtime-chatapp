@@ -8,8 +8,8 @@ interface ChatState {
   typingUsers: Record<string, string[]>; // conversationId -> Array of userIds currently typing
   cursors: Record<string, string | null>;
   hasMoreMap: Record<string, boolean>;
-  isLoadingConversations: boolean;
-  isLoadingMessages: boolean;
+  conversationsStatus: 'loading' | 'ready' | 'error';
+  messageLoadErrors: Partial<Record<string, string>>;
 
   setConversations: (conversations: ConversationItem[]) => void;
   setActiveConversation: (conversation: ConversationItem | null) => void;
@@ -40,8 +40,8 @@ interface ChatState {
   ) => void;
   setTypingUser: (conversationId: string, userId: string, isTyping: boolean) => void;
   updateUserPresenceInChat: (userId: string, isOnline: boolean, lastSeenAt?: string) => void;
-  setIsLoadingConversations: (loading: boolean) => void;
-  setIsLoadingMessages: (loading: boolean) => void;
+  setConversationsLoadFailed: () => void;
+  setMessageLoadError: (conversationId: string, error?: string) => void;
 }
 
 export const useChatStore = create<ChatState>((set) => ({
@@ -51,14 +51,15 @@ export const useChatStore = create<ChatState>((set) => ({
   typingUsers: {},
   cursors: {},
   hasMoreMap: {},
-  isLoadingConversations: false,
-  isLoadingMessages: false,
+  conversationsStatus: 'loading',
+  messageLoadErrors: {},
 
   setConversations: (conversations) => set((state) => {
     const active = state.activeConversation;
     const refreshed = conversations.find((conversation) => conversation._id === active?._id);
     return {
       conversations,
+      conversationsStatus: 'ready',
       activeConversation: active && refreshed ? { ...active, members: refreshed.members } : active,
     };
   }),
@@ -168,12 +169,14 @@ export const useChatStore = create<ChatState>((set) => ({
       const typingUsers = { ...state.typingUsers };
       const cursors = { ...state.cursors };
       const hasMoreMap = { ...state.hasMoreMap };
+      const messageLoadErrors = { ...state.messageLoadErrors };
       delete messages[conversationId];
       delete typingUsers[conversationId];
       delete cursors[conversationId];
       delete hasMoreMap[conversationId];
+      delete messageLoadErrors[conversationId];
       return {
-        messages, typingUsers, cursors, hasMoreMap,
+        messages, typingUsers, cursors, hasMoreMap, messageLoadErrors,
         conversations: state.conversations.filter((conversation) => conversation._id !== conversationId),
         activeConversation: state.activeConversation?._id === conversationId ? null : state.activeConversation,
       };
@@ -289,6 +292,14 @@ export const useChatStore = create<ChatState>((set) => ({
       };
     }),
 
-  setIsLoadingConversations: (isLoadingConversations) => set({ isLoadingConversations }),
-  setIsLoadingMessages: (isLoadingMessages) => set({ isLoadingMessages }),
+  setConversationsLoadFailed: () => set((state) => state.conversationsStatus === 'ready'
+    ? state : { conversationsStatus: 'error' }),
+
+  setMessageLoadError: (conversationId, error) => set((state) => {
+    if (state.messageLoadErrors[conversationId] === error) return state;
+    const messageLoadErrors = { ...state.messageLoadErrors };
+    if (error) messageLoadErrors[conversationId] = error;
+    else delete messageLoadErrors[conversationId];
+    return { messageLoadErrors };
+  }),
 }));

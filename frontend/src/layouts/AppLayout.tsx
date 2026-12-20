@@ -32,7 +32,7 @@ const accountMenuItem = 'flex items-center gap-3 rounded-lg px-3 py-2.5 outline-
 
 export const AppLayout = () => {
   const { user, logout, sessionVersion } = useAuthStore();
-  const { receivedRequests, setFriends, setReceivedRequests, setSentRequests, updateUserPresence } =
+  const { receivedRequests, setFriends, setFriendsLoadFailed, setReceivedRequests, setSentRequests, updateUserPresence } =
     useFriendStore();
   const { updateUserPresenceInChat, activeConversation } = useChatStore();
   const { setRinging, setEnded, resetCall } = useCallStore();
@@ -49,15 +49,23 @@ export const AppLayout = () => {
     const revision = ++friendDataRevision.current;
     const isCurrent = () => revision === friendDataRevision.current &&
       useAuthStore.getState().sessionVersion === sessionVersion;
-    void Promise.all([getFriendsApi(), getFriendRequestsApi()])
-      .then(([friendsRes, requestsRes]) => {
-        if (!isCurrent()) return;
-        setFriends(friendsRes.data.friends);
-        setReceivedRequests(requestsRes.data.receivedRequests);
-        setSentRequests(requestsRes.data.sentRequests);
+    void getFriendsApi()
+      .then(({ data }) => {
+        if (isCurrent()) setFriends(data.friends);
       })
-      .catch((error) => { if (isCurrent()) console.error('Lỗi khi tải thông tin bạn bè:', error); });
-  }, [userId, sessionVersion, setFriends, setReceivedRequests, setSentRequests]);
+      .catch((error) => {
+        if (!isCurrent()) return;
+        setFriendsLoadFailed();
+        console.error('Lỗi khi tải danh sách bạn bè:', error);
+      });
+    void getFriendRequestsApi()
+      .then(({ data }) => {
+        if (!isCurrent()) return;
+        setReceivedRequests(data.receivedRequests);
+        setSentRequests(data.sentRequests);
+      })
+      .catch((error) => { if (isCurrent()) console.error('Lỗi khi tải lời mời kết bạn:', error); });
+  }, [userId, sessionVersion, setFriends, setFriendsLoadFailed, setReceivedRequests, setSentRequests]);
 
   useEffect(() => {
     if (!userId) return;
