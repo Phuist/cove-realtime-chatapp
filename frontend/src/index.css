@@ -90,26 +90,27 @@
 }
 
 .dark {
-  --background: #1c1e1b;
-  --foreground: #eef0e7;
-  --primary: #f8dbc1;
-  --primary-foreground: #09170d;
-  --surface: #30342b;
-  --muted-foreground: #b7bcaf;
-  --border: #3e4338;
+  --background: #2c3930;
+  --foreground: #dcd7c9;
+  --surface: #3f4f44;
+  --earth: #a27b5c;
+  --primary: color-mix(in srgb, var(--earth) 80%, var(--foreground));
+  --primary-foreground: #171c18;
+  --muted-foreground: color-mix(in srgb, var(--foreground) 92%, var(--surface));
+  --border: color-mix(in srgb, var(--surface) 68%, var(--earth));
   --success: #a4cca9;
   --destructive: #ff9b8f;
   --destructive-foreground: #281c17;
-  --card: #252823;
+  --card: var(--surface);
   --card-foreground: var(--foreground);
   --popover: var(--card);
   --popover-foreground: var(--foreground);
-  --secondary: #292d26;
+  --secondary: var(--surface);
   --secondary-foreground: var(--foreground);
   --muted: var(--secondary);
-  --accent: #383e2f;
+  --accent: color-mix(in srgb, var(--surface) 86%, var(--earth));
   --accent-foreground: var(--foreground);
-  --input: #6d7365;
+  --input: color-mix(in srgb, var(--earth) 72%, var(--foreground));
   --ring: var(--primary);
   --radius: 0.5rem;
   --chart-1: var(--primary);
@@ -117,7 +118,7 @@
   --chart-3: var(--foreground);
   --chart-4: var(--surface);
   --chart-5: var(--destructive);
-  --sidebar: #222520;
+  --sidebar: color-mix(in srgb, var(--background) 48%, var(--surface));
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
@@ -125,6 +126,12 @@
   --sidebar-accent-foreground: var(--foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
+}
+
+@layer utilities {
+  .dark :is(.text-primary, .hover\:text-primary:hover) {
+    color: color-mix(in srgb, var(--foreground) 85%, var(--earth));
+  }
 }
 
 .cove-auth {

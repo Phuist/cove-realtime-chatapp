@@ -1,21 +1,20 @@
 import { getApiErrorMessage } from '../../../lib/apiError';
 import { useState } from 'react';
-import { X, Users, UserPlus, LogOut, Trash2, Edit2, Check, Shield, Loader2, Upload } from 'lucide-react';
+import { X, Users, UserPlus, LogOut, Trash2, Edit2, Check, Shield, Loader2 } from 'lucide-react';
 import { useAuthStore } from '../../../store/authStore';
 import { useChatStore } from '../../../store/chatStore';
 import { useFriendStore } from '../../../store/friendStore';
 import { UserAvatar } from '../../../components/shared/UserAvatar';
+import { Button } from '../../../components/ui/button';
 import { Input } from '../../../components/ui/input';
 import { ConfirmModal } from '../../../components/shared/ConfirmModal';
 import {
   addGroupMembersApi,
   removeGroupMemberApi,
   updateGroupInfoApi,
-  uploadFileApi,
   type ConversationItem,
 } from '../api';
 import { toast } from 'sonner';
-import { useMediaUrl } from '../../../lib/useMediaUrl';
 
 interface GroupInfoModalProps {
   isOpen: boolean;
@@ -39,7 +38,6 @@ export const GroupInfoModal = ({ isOpen, onClose, conversation }: GroupInfoModal
     isSelf: boolean;
   } | null>(null);
 
-  const { url: groupAvatarUrl } = useMediaUrl(isOpen ? conversation.groupAvatar : undefined);
   if (!isOpen) return null;
 
   const adminId =
@@ -120,41 +118,15 @@ export const GroupInfoModal = ({ isOpen, onClose, conversation }: GroupInfoModal
     }
   };
 
-  const handleAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (!file.type.startsWith('image/')) {
-      toast.error('Vui lòng chọn tập tin ảnh hợp lệ (PNG, JPG, WebP...)');
-      return;
-    }
-
-    if (file.size > 25 * 1024 * 1024) {
-      toast.error('Dung lượng ảnh tối đa 25MB');
-      return;
-    }
-
-    const toastId = toast.loading('Đang tải ảnh nhóm mới...');
-    try {
-      setIsSubmitting(true);
-      const uploadRes = await uploadFileApi(file, 'group-avatar');
-      const res = await updateGroupInfoApi(conversation._id, {
-        groupAvatar: uploadRes.data.mediaId,
-      });
-      updateConversation(res.data.conversation);
-      toast.success('Đã cập nhật ảnh đại diện nhóm!', { id: toastId });
-    } catch (err) {
-      toast.error(getApiErrorMessage(err, 'Cập nhật ảnh nhóm thất bại'), { id: toastId });
-    } finally {
-      setIsSubmitting(false);
-      e.target.value = '';
-    }
-  };
-
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
+    <div
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex cursor-pointer items-center justify-center p-4 animate-in fade-in duration-200"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
       <div
-        className="bg-card w-full max-w-md rounded-2xl border border-border shadow-2xl flex flex-col max-h-[85vh] overflow-hidden"
+        className="bg-card w-full max-w-md rounded-2xl border border-border shadow-2xl flex cursor-auto flex-col max-h-[85vh] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -173,70 +145,31 @@ export const GroupInfoModal = ({ isOpen, onClose, conversation }: GroupInfoModal
 
         {/* Content Body */}
         <div className="flex-1 overflow-y-auto p-4 space-y-6 divide-y divide-border/40">
-          {/* Group Profile Header */}
-          <div className="flex flex-col items-center text-center space-y-3 pt-2">
-            <div className="relative group">
-              {groupAvatarUrl ? (
-                <img
-                  src={groupAvatarUrl}
-                  alt={conversation.groupName || 'Nhóm'}
-                  className="w-20 h-20 rounded-full object-cover border-2 border-primary/20 shadow-md"
-                />
-              ) : (
-                <div className="w-20 h-20 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-2xl shadow-inner border-2 border-primary/20">
-                  <Users className="w-10 h-10" />
-                </div>
-              )}
-
-              {isAdmin && (
-                <label
-                  htmlFor="group-avatar-upload"
-                  className="absolute inset-0 bg-black/40 rounded-full flex items-center justify-center text-white opacity-0 group-hover:opacity-100 cursor-pointer transition-opacity"
-                  title="Đổi ảnh đại diện nhóm"
-                >
-                  <Upload className="w-6 h-6" />
-                  <input
-                    id="group-avatar-upload"
-                    type="file"
-                    accept="image/*"
-                    onChange={handleAvatarFileChange}
-                    className="hidden"
-                  />
-                </label>
-              )}
-            </div>
-
-            {isAdmin && (
-              <label
-                htmlFor="group-avatar-upload"
-                className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 text-xs font-semibold transition-colors"
-              >
-                <Upload className="w-3.5 h-3.5" />
-                <span>Tải ảnh nhóm từ thiết bị</span>
-              </label>
-            )}
-
-            {/* Editable Group Name */}
+          <div className="flex justify-center pt-2">
             {isEditingName ? (
               <div className="flex items-center gap-2 w-full max-w-xs">
+                <span className="text-lg font-bold text-muted-foreground" aria-hidden="true">#</span>
                 <Input
                   type="text"
+                  aria-label="Tên nhóm"
                   value={newGroupName}
                   onChange={(e) => setNewGroupName(e.target.value)}
-                  className="bg-muted/40 text-center text-sm font-bold"
+                  className="min-w-0 bg-muted/40 text-sm font-bold"
                   autoFocus
                 />
                 <button
                   onClick={handleUpdateGroupName}
                   disabled={isSubmitting}
+                  aria-label="Lưu tên nhóm"
                   className="p-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
                 >
                   <Check className="w-4 h-4" />
                 </button>
               </div>
             ) : (
-              <div className="flex items-center justify-center gap-2 group">
-                <h3 className="text-lg font-bold text-foreground">
+              <div className="flex min-w-0 items-center justify-center gap-2">
+                <h3 className="min-w-0 text-lg font-bold text-foreground [overflow-wrap:anywhere]">
+                  <span className="text-muted-foreground">#</span>{' '}
                   {conversation.groupName || 'Nhóm trò chuyện'}
                 </h3>
                 {isAdmin && (
@@ -245,7 +178,7 @@ export const GroupInfoModal = ({ isOpen, onClose, conversation }: GroupInfoModal
                       setNewGroupName(conversation.groupName || '');
                       setIsEditingName(true);
                     }}
-                    className="p-1 rounded-md text-muted-foreground hover:text-foreground transition-colors opacity-80"
+                    className="shrink-0 p-1 rounded-md text-muted-foreground hover:text-foreground transition-colors opacity-80"
                     title="Đổi tên nhóm"
                   >
                     <Edit2 className="w-3.5 h-3.5" />
@@ -253,10 +186,6 @@ export const GroupInfoModal = ({ isOpen, onClose, conversation }: GroupInfoModal
                 )}
               </div>
             )}
-
-            <p className="text-xs text-muted-foreground">
-              {conversation.members.length} thành viên
-            </p>
           </div>
 
           {/* Members Section */}
@@ -424,17 +353,21 @@ export const GroupInfoModal = ({ isOpen, onClose, conversation }: GroupInfoModal
             </div>
           </div>
 
-          {/* Leave Group Action */}
-          <div className="pt-4 flex items-center justify-center">
-            <button
-              onClick={() => handleRemoveMemberClick(user?._id || '', user?.fullName || '')}
-              disabled={isSubmitting}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold text-destructive hover:bg-destructive/10 transition-colors"
-            >
-              <LogOut className="w-4 h-4" />
-              <span>Rời khỏi nhóm</span>
-            </button>
-          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border p-4">
+          <Button type="button" variant="outline" onClick={onClose}>
+            Hủy
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            onClick={() => handleRemoveMemberClick(user?._id || '', user?.fullName || '')}
+            disabled={isSubmitting}
+          >
+            <LogOut aria-hidden="true" />
+            Rời khỏi nhóm
+          </Button>
         </div>
       </div>
 

@@ -122,7 +122,6 @@ function ProfileEditor({ user, onClose }: { user: User; onClose: () => void }) {
                 <div className="min-w-0 flex-1">
                   <p className="break-words text-lg leading-snug font-semibold tracking-tight sm:text-2xl">{name || user.fullName}</p>
                   <p className="mt-0.5 break-all text-sm text-muted-foreground">@{user.username}</p>
-                  {pendingImage && <p className="mt-1 break-all text-xs text-muted-foreground">{pendingImage.file.name}</p>}
                   {previewUrl && (
                     <button type="button" disabled={isSaving} className="mt-1.5 rounded-sm text-xs text-muted-foreground underline underline-offset-2 hover:text-destructive focus-visible:outline-2 focus-visible:outline-ring"
                       onClick={() => { setPendingImage(null); setAvatar(''); }}>
