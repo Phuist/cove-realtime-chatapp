@@ -35,18 +35,17 @@ export const createNewMessage = async ({
   });
 
   // Cập nhật lastMessage và tăng unreadCount cho các thành viên khác
-  conversation.lastMessage = message._id;
-
-  const currentUnread = conversation.unreadCount || new Map();
+  const increments = {};
   conversation.members.forEach((memberId) => {
     const mIdStr = memberId.toString();
     if (mIdStr !== senderId) {
-      const prevCount = currentUnread.get(mIdStr) || 0;
-      currentUnread.set(mIdStr, prevCount + 1);
+      increments[`unreadCount.${mIdStr}`] = 1;
     }
   });
-  conversation.unreadCount = currentUnread;
-  await conversation.save();
+  await Conversation.updateOne({ _id: conversation._id }, {
+    $max: { lastMessage: message._id },
+    $inc: increments,
+  });
 
   const populatedMessage = await Message.findById(message._id).populate(
     'sender',

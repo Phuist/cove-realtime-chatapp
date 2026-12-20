@@ -5,6 +5,7 @@ import { conversationRoom } from './message.socket.js';
 
 // Quản lý thông tin cuộc gọi (userId -> CallSession)
 const activeCallSessions = new Map();
+const ringingTimeoutMs = 30_000;
 
 // Helper định dạng giây thành text mm:ss (ví dụ: 02:15)
 const formatDurationText = (seconds) => {
@@ -75,6 +76,7 @@ export const setupCallSocket = (io, socket) => {
   };
 
   const closeSession = (session) => {
+    clearTimeout(session.ringingTimer);
     activeCallSessions.delete(session.callerId);
     activeCallSessions.delete(session.calleeId);
   };
@@ -82,6 +84,9 @@ export const setupCallSocket = (io, socket) => {
   const endSession = async (session, toUserId, reason) => {
     closeSession(session);
     io.to(`user:${toUserId}`).emit('call:ended', { fromUserId: userId, reason });
+    if (reason === 'no-answer') {
+      io.to(session.callerSocketId).emit('call:ended', { fromUserId: session.calleeId, reason });
+    }
     const callDuration = session.connectTime === null
       ? 0 : Math.max(1, Math.floor((Date.now() - session.connectTime) / 1000));
     await saveAndBroadcastCallMessage(io, {
@@ -117,6 +122,10 @@ export const setupCallSocket = (io, socket) => {
         respond({ ok: false });
         return;
       }
+      if (!io.sockets.adapter.rooms.has(`user:${toUserId}`)) {
+        respond({ ok: false, reason: 'offline' });
+        return;
+      }
       if (activeCallSessions.has(userId) || activeCallSessions.has(toUserId)) {
         respond({ ok: false, reason: 'busy' });
         return;
@@ -130,6 +139,10 @@ export const setupCallSocket = (io, socket) => {
         conversationId: String(conversation._id),
         callType,
         connectTime: null,
+        ringingTimer: setTimeout(() => {
+          if (activeCallSessions.get(userId) !== session || session.connectTime !== null) return;
+          void endSession(session, toUserId, 'no-answer');
+        }, ringingTimeoutMs).unref(),
       };
       activeCallSessions.set(userId, session);
       activeCallSessions.set(toUserId, session);
@@ -156,6 +169,7 @@ export const setupCallSocket = (io, socket) => {
 
     session.calleeSocketId = socket.id;
     session.connectTime = Date.now();
+    clearTimeout(session.ringingTimer);
     socket.to(`user:${userId}`).emit('call:ended', { fromUserId: toUserId, reason: 'answered-elsewhere' });
     io.to(session.callerSocketId).emit('call:accepted', {
       fromUserId: userId,
