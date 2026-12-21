@@ -133,11 +133,13 @@ const createPeerConnection = (targetUserId: string, localStream: MediaStream) =>
 
   // Lắng nghe khi nhận được Stream Video/Audio từ đối phương
   const remoteStream = new MediaStream();
-  useCallStore.getState().setRemoteStream(remoteStream);
+  if (callType === 'video') useCallStore.getState().setRemoteStream(remoteStream);
 
   pc.ontrack = (event) => {
-    if (callType === 'video' || event.track.kind === 'audio') {
-      remoteStream.addTrack(event.track);
+    if (pcInstance !== pc || (callType === 'audio' && event.track.kind !== 'audio')) return;
+    remoteStream.addTrack(event.track);
+    if (callType === 'audio' && useCallStore.getState().remoteStream !== remoteStream) {
+      useCallStore.getState().setRemoteStream(remoteStream);
     }
   };
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { UserAvatar } from '../../../components/shared/UserAvatar';
+import { Button } from '../../../components/ui/button';
 import { useCallStore } from '../callStore';
 import { formatCallDuration } from '../formatCallDuration';
 import { CallControls } from './CallControls';
@@ -7,15 +8,37 @@ import { CallControls } from './CallControls';
 export function VoiceCallWindow({ onEndCall }: { onEndCall: () => void }) {
   const { callStatus, connectedAt, endReason, remoteStream, remoteUserInfo } = useCallStore();
   const player = useRef<HTMLAudioElement>(null);
+  const retryPlayback = useRef<(() => void) | null>(null);
+  const [streamNeedingRetry, setStreamNeedingRetry] = useState<MediaStream | null>(null);
   const [now, setNow] = useState(Date.now);
   const ended = callStatus === 'ended';
 
   useEffect(() => {
     const audio = player.current;
-    if (!audio || !remoteStream || ended) return;
+    if (!audio || !remoteStream || ended || remoteStream.getAudioTracks().length === 0) return;
+
+    let active = true;
+    const play = () => {
+      void audio.play().then(() => {
+        if (active) setStreamNeedingRetry(null);
+      }).catch((error: unknown) => {
+        if (!active) return;
+        setStreamNeedingRetry(remoteStream);
+        if (!(error instanceof DOMException && error.name === 'NotAllowedError')) {
+          console.error('Lỗi khi phát âm thanh cuộc gọi:', error);
+        }
+      });
+    };
+
     audio.srcObject = remoteStream;
-    void audio.play().catch((error) => console.error('Lỗi khi phát âm thanh cuộc gọi:', error));
-    return () => { audio.srcObject = null; };
+    retryPlayback.current = play;
+    play();
+
+    return () => {
+      active = false;
+      retryPlayback.current = null;
+      audio.srcObject = null;
+    };
   }, [remoteStream, ended]);
 
   useEffect(() => {
@@ -37,8 +60,13 @@ export function VoiceCallWindow({ onEndCall }: { onEndCall: () => void }) {
               : formatCallDuration((now - connectedAt) / 1000)}
           </p>
         </div>
+        {!ended && remoteStream && streamNeedingRetry === remoteStream && (
+          <Button type="button" variant="outline" onClick={() => retryPlayback.current?.()}>
+            Phát âm thanh
+          </Button>
+        )}
         {!ended && <CallControls onEndCall={onEndCall} />}
-        {!ended && <audio ref={player} autoPlay />}
+        {!ended && <audio ref={player} />}
       </section>
     </div>
   );
