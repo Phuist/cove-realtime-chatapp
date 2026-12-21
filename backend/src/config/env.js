@@ -5,6 +5,7 @@ dotenv.config();
 
 const envSchema = z.object({
   PORT: z.string().default("5000"),
+  FRONTEND_DIST_DIR: z.string().min(1).optional(),
   SWAGGER_ENABLED: z.enum(["true", "false"]).transform((value) => value === "true").optional(),
   MONGODB_URI: z.string().default("mongodb://localhost:27017/whatsapp-clone"),
   REDIS_URL: z.url({ protocol: /^rediss?$/ }).optional(),
