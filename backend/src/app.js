@@ -1,3 +1,4 @@
+import path from 'node:path';
 import express from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
@@ -49,6 +50,14 @@ if (env.SWAGGER_ENABLED ?? (process.env.NODE_ENV !== 'production')) {
   };
   app.get(docsUrl, (_req, res) => res.json(openapi));
   app.use('/api-docs', swaggerUi.serveFiles(null, options), swaggerUi.setup(null, options));
+}
+
+if (env.FRONTEND_DIST_DIR) {
+  const frontendDirectory = path.resolve(env.FRONTEND_DIST_DIR);
+  app.use(express.static(frontendDirectory));
+  app.get(['/', '/login', '/register', '/chat', '/chat/:conversationId'], (_req, res) => {
+    res.sendFile(path.join(frontendDirectory, 'index.html'));
+  });
 }
 
 // Global error handler

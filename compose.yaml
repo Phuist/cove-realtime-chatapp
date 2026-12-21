@@ -1,4 +1,39 @@
 services:
+  app:
+    build: .
+    command: ["node", "docker-local.js"]
+    env_file:
+      - path: ./compose.local.env
+        required: false
+    environment:
+      NODE_ENV: development
+      PORT: "5000"
+      CLIENT_URL: "http://localhost:${COVE_PORT:-5000}"
+      MONGODB_URI: mongodb://mongo:27017/cove
+      REDIS_URL: redis://redis:6379
+    ports:
+      - "127.0.0.1:${COVE_PORT:-5000}:5000"
+    volumes:
+      - cove-local-secrets:/var/lib/cove
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/api/health').then(res => process.exit(res.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  mongo:
+    image: mongo:8.0
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand({ ping: 1 }).ok === 1 ? 0 : 1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
   redis:
     image: redis:8-alpine
     command: ["redis-server", "--appendonly", "yes"]
@@ -13,4 +48,6 @@ services:
       retries: 5
 
 volumes:
+  cove-local-secrets:
+  mongo-data:
   redis-data:

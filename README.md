@@ -20,24 +20,38 @@ Cove là ứng dụng web nhắn tin thời gian thực dành cho trò chuyện 
 | Tệp đính kèm | Backend nhận tệp qua Multer và lưu vào bucket Supabase Storage riêng tư. Giới hạn 25 MiB mỗi tệp |
 | Xác thực | JWT access token cho API và Socket.IO. Refresh token dùng cookie `HttpOnly` để khôi phục phiên |
 
-Mã giao diện nằm trong [`frontend/`](frontend/). REST API, dịch vụ và socket handlers nằm trong [`backend/`](backend/). File [`compose.yaml`](compose.yaml) dùng để chạy Redis cục bộ. MongoDB chạy riêng hoặc dùng MongoDB Atlas.
+Mã giao diện nằm trong [`frontend/`](frontend/). REST API, dịch vụ và socket handlers nằm trong [`backend/`](backend/). File [`compose.yaml`](compose.yaml) chạy Cove cùng MongoDB và Redis trên máy local.
 
 ## Chạy cục bộ
 
-Cần Node.js 22.13 trở lên trong dòng 22 hoặc Node.js 24, npm và Docker Compose. Chuẩn bị MongoDB và một project Supabase nếu muốn thử ảnh đại diện hoặc tệp đính kèm.
+### Chạy toàn bộ bằng Docker
 
-### 1. Clone repo và chạy Redis
+Cần Docker với Compose v2.24 trở lên. [Tài liệu Docker Compose](https://docs.docker.com/compose/how-tos/environment-variables/set-environment-variables/#additional-information-1)
+
+Chạy các lệnh sau để clone và khởi động Cove.
 
 ~~~bash
 git clone https://github.com/Phuist/cove-realtime-chatapp.git
 cd cove-realtime-chatapp
-docker compose up -d redis
-docker compose exec redis redis-cli ping
+docker compose up --build
 ~~~
 
-Lệnh cuối trả `PONG` khi Redis đã sẵn sàng. Nếu dùng Redis Insight, kết nối tới `127.0.0.1:6379`.
+Mở [http://localhost:5000](http://localhost:5000) để đăng ký, đăng nhập và chat. React, REST API và Socket.IO dùng chung địa chỉ này. Compose tự khởi động MongoDB và Redis, còn Cove tự tạo khóa JWT riêng cho máy local. Bạn có thể bắt đầu ngay mà không cần tạo file `.env` hoặc tài khoản dịch vụ đám mây.
 
-### 2. Cấu hình và chạy backend
+- Dùng `docker compose down` để dừng. Dữ liệu MongoDB, Redis và khóa JWT vẫn nằm trong các volume. Chỉ thêm `--volumes` khi muốn xóa chúng và bắt đầu lại.
+- Kết nối Redis Insight đến `127.0.0.1:6379`. MongoDB nằm trong mạng nội bộ của Compose. Nếu cổng trên máy đã được dùng, đặt `COVE_PORT` hoặc `REDIS_PORT` trước khi chạy Compose.
+
+Để thử tải ảnh đại diện hoặc tệp, tạo bucket riêng tư `cove-media` trong Supabase với giới hạn ít nhất 25 MiB. Tạo `compose.local.env` ở thư mục gốc và điền thông tin dự án. Sau đó chạy lại `docker compose up -d`.
+
+~~~dotenv
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_SECRET_KEY=<secret-key-cua-supabase>
+SUPABASE_STORAGE_BUCKET=cove-media
+~~~
+
+### Phát triển bằng npm
+
+Cần Node.js 22.13 trở lên trong dòng 22 hoặc Node.js 24, npm và một MongoDB có thể truy cập từ máy. Có thể chạy riêng Redis bằng `docker compose up -d redis`. Dừng dịch vụ `app` của Compose trước nếu backend npm dùng cùng cổng 5000.
 
 Tạo file `backend/.env` theo mẫu sau rồi thay các giá trị minh họa trước khi chạy:
 
@@ -69,7 +83,7 @@ npm ci
 npm run dev
 ~~~
 
-### 3. Cấu hình và chạy frontend
+#### Cấu hình và chạy frontend
 
 Tạo file `frontend/.env`:
 
@@ -88,7 +102,8 @@ npm run dev
 
 | Địa chỉ local | Dùng để |
 | --- | --- |
-| [http://localhost:5173](http://localhost:5173) | Mở Cove |
+| [http://localhost:5000](http://localhost:5000) | Mở Cove khi chạy toàn bộ bằng Compose |
+| [http://localhost:5173](http://localhost:5173) | Mở Cove khi chạy frontend bằng Vite |
 | [http://localhost:5000/api/health](http://localhost:5000/api/health) | Kiểm tra HTTP server |
 | [http://localhost:5000/api-docs/](http://localhost:5000/api-docs/) | Xem tài liệu Swagger cho 29 REST API |
 | [OpenAPI JSON](http://localhost:5000/api-docs/openapi.json) | Import tài liệu vào Postman |
