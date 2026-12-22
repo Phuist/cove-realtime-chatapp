@@ -128,4 +128,10 @@ Build tạo thư mục `frontend/dist/`. Backend chạy bằng `npm start` từ 
 - Khi deploy từ GitHub, chọn nhánh `main`. Đặt `VITE_API_URL` và `VITE_SOCKET_URL` theo địa chỉ backend khi build frontend. Đặt `CLIENT_URL` của backend thành origin thực tế của frontend.
 - Cấu hình MongoDB, Redis, Supabase và hai khóa JWT bằng biến môi trường của backend. Kiểm tra đăng nhập và khôi phục phiên sau khi tải lại trang trên URL production.
 - Swagger bật mặc định ở dev. Ở production, đặt `SWAGGER_ENABLED=true` nếu muốn mở trang tài liệu cho bản demo.
-- Dùng HTTPS cho bản deploy để trình duyệt có thể cấp quyền micro và camera. Cove hiện cấu hình máy chủ STUN cho WebRTC. Khả năng thiết lập kết nối trực tiếp còn tùy mạng của hai bên. [MDN về quyền truy cập thiết bị](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia) · [MDN về STUN và TURN](https://developer.mozilla.org/en-US/docs/Web/API/WebRTC_API/Protocols)
+- Dùng HTTPS cho bản deploy để trình duyệt có thể cấp quyền micro và camera. [MDN về quyền truy cập thiết bị](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia)
+
+### Cấu hình TURN cho cuộc gọi khác mạng
+
+1. Trong Cloudflare Dashboard, mở **Realtime → TURN Server** và tạo TURN key. Thêm ID vào `TURN_KEY_ID` và secret của key vào `TURN_KEY_API_TOKEN` trong **Environment** của backend trên Render, rồi deploy lại backend. Khi chạy bằng npm ở local, đặt hai biến trong `backend/.env`. Khi chạy Compose, đặt chúng trong `compose.local.env`. [Tài liệu Cloudflare về TURN credentials](https://developers.cloudflare.com/realtime/turn/generate-credentials/)
+2. Backend cấp thông tin TURN dùng trong một giờ cho từng người tham gia cuộc gọi qua Socket.IO. Giữ khóa Cloudflare ở backend. Mặc định WebRTC có thể dùng kết nối trực tiếp hoặc relay. Khi chưa cấu hình TURN hoặc dịch vụ tạm thời không phản hồi, Cove thử kết nối trực tiếp bằng STUN.
+3. Để kiểm thử riêng đường relay, đặt `VITE_WEBRTC_RELAY_ONLY=true` cho bản build thử nghiệm và mở cùng bản đó trên cả hai thiết bị. Nếu dùng Vercel Preview, dùng URL preview ổn định được backend thử nghiệm cho phép trong `CLIENT_URL`. Thử gọi thoại hai chiều giữa máy tính dùng Wi‑Fi và điện thoại dùng 4G, sau đó thử gọi video. Bỏ biến này khỏi bản production để WebRTC tự chọn đường truyền.

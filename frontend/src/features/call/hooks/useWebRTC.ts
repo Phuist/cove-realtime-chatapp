@@ -9,7 +9,7 @@ export type WebRTCSignal = RTCSessionDescriptionInit | { candidate: RTCIceCandid
  * Cấu hình danh sách STUN Server công cộng của Google
  * Giúp 2 thiết bị tự tìm địa chỉ IP public của nhau qua NAT/Firewall
  */
-const ICE_SERVERS: RTCConfiguration = {
+const STUN_CONFIGURATION: RTCConfiguration = {
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
@@ -17,6 +17,24 @@ const ICE_SERVERS: RTCConfiguration = {
     { urls: 'stun:stun3.l.google.com:19302' },
     { urls: 'stun:stun4.l.google.com:19302' },
   ],
+};
+
+const getIceConfiguration = async (
+  socket: NonNullable<ReturnType<typeof getSocket>>,
+  toUserId: string,
+  conversationId: string,
+): Promise<RTCConfiguration | null> => {
+  const relayOnly = import.meta.env.VITE_WEBRTC_RELAY_ONLY === 'true';
+  try {
+    const response: { ok: boolean; iceServers?: RTCIceServer[] } = await socket.timeout(4000)
+      .emitWithAck('call:ice-servers', { toUserId, conversationId });
+    if (response.ok && response.iceServers?.length) {
+      return { iceServers: response.iceServers, iceTransportPolicy: relayOnly ? 'relay' : 'all' };
+    }
+  } catch {
+    // A direct connection is still possible when TURN or the signaling request is unavailable.
+  }
+  return relayOnly ? null : STUN_CONFIGURATION;
 };
 
 // Quản lý biến Singleton WebRTC cho toàn bộ phiên ứng dụng
@@ -105,14 +123,14 @@ export const rejectCall = (reason = 'declined') => {
 /**
  * Tạo kết nối RTCPeerConnection mới, gắn các Media Tracks địa phương & đăng ký sự kiện WebRTC
  */
-const createPeerConnection = (targetUserId: string, localStream: MediaStream) => {
+const createPeerConnection = (targetUserId: string, localStream: MediaStream, configuration: RTCConfiguration) => {
   if (pcInstance) {
     pcInstance.close();
     pcInstance = null;
   }
 
   const { callType } = useCallStore.getState();
-  const pc = new RTCPeerConnection(ICE_SERVERS);
+  const pc = new RTCPeerConnection(configuration);
   pcInstance = pc;
 
   // Gắn các track Camera và Microphone vào kết nối P2P
@@ -215,8 +233,15 @@ export const initCall = async (
  * Mở Camera/Mic -> Bắn event Socket `call:accept` -> Tạo Peer Connection & Phản hồi SDP Answer
  */
 export const answerCall = async () => {
-  const { remoteUserId, conversationId, callType, callStatus } = useCallStore.getState();
-  if (!remoteUserId || callStatus !== 'ringing') return;
+  const { remoteUserId, conversationId, remoteUserInfo, callType, callStatus } = useCallStore.getState();
+  const socket = getSocket();
+  if (!socket?.connected || !remoteUserId || !conversationId || callStatus !== 'ringing') return;
+
+  const isStillRinging = () => {
+    const call = useCallStore.getState();
+    return socket.connected && socket === getSocket() && call.callStatus === 'ringing' &&
+      call.remoteUserId === remoteUserId && call.conversationId === conversationId && call.remoteUserInfo === remoteUserInfo;
+  };
 
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
@@ -224,14 +249,19 @@ export const answerCall = async () => {
       audio: true,
     });
 
-    const socket = getSocket();
-    const call = useCallStore.getState();
-    if (!socket?.connected || call.callStatus !== 'ringing' || call.remoteUserId !== remoteUserId || call.conversationId !== conversationId || call.callType !== callType) {
+    const configuration = isStillRinging() ? await getIceConfiguration(socket, remoteUserId, conversationId) : null;
+    if (!isStillRinging()) {
       stream.getTracks().forEach((track) => track.stop());
       return;
     }
+    if (!configuration) {
+      stream.getTracks().forEach((track) => track.stop());
+      toast.error('Không thể kết nối máy chủ chuyển tiếp cuộc gọi.');
+      rejectCall();
+      return;
+    }
     useCallStore.getState().setLocalStream(stream);
-    const pc = createPeerConnection(remoteUserId, stream);
+    const pc = createPeerConnection(remoteUserId, stream, configuration);
     useCallStore.getState().setConnected();
     socket.emit('call:accept', {
       toUserId: remoteUserId,
@@ -315,15 +345,24 @@ export const handleSignalData = async (fromUserId: string, signalData: WebRTCSig
  * Tiến hành tạo SDP Offer và gửi sang cho Callee qua Socket `call:signal`
  */
 export const handleCallAccepted = async (targetUserId: string) => {
-  const { localStream } = useCallStore.getState();
-  if (!localStream) return;
+  const { localStream, conversationId } = useCallStore.getState();
+  const socket = getSocket();
+  if (!socket?.connected || !localStream || !conversationId) return;
 
-  const pc = createPeerConnection(targetUserId, localStream);
+  const configuration = await getIceConfiguration(socket, targetUserId, conversationId);
+  const call = useCallStore.getState();
+  if (!socket.connected || socket !== getSocket() || call.localStream !== localStream || call.callStatus !== 'calling') return;
+  if (!configuration) {
+    endCall('Không thể kết nối máy chủ chuyển tiếp cuộc gọi');
+    return;
+  }
+
+  const pc = createPeerConnection(targetUserId, localStream, configuration);
   const offer = await pc.createOffer();
   await pc.setLocalDescription(offer);
 
-  const socket = getSocket();
-  socket?.emit('call:signal', {
+  if (pcInstance !== pc || !socket.connected) return;
+  socket.emit('call:signal', {
     toUserId: targetUserId,
     signalData: offer,
   });
