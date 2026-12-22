@@ -1,6 +1,7 @@
 import { User } from '../models/user.model.js';
 import { createNewMessage } from '../services/message.service.js';
 import { requireConversationMember } from '../services/conversation.service.js';
+import { generateIceServers } from '../services/turn.service.js';
 import { conversationRoom } from './message.socket.js';
 
 // Quản lý thông tin cuộc gọi (userId -> CallSession)
@@ -139,6 +140,7 @@ export const setupCallSocket = (io, socket) => {
         conversationId: String(conversation._id),
         callType,
         connectTime: null,
+        iceServersByUser: new Map(),
         ringingTimer: setTimeout(() => {
           if (activeCallSessions.get(userId) !== session || session.connectTime !== null) return;
           void endSession(session, toUserId, 'no-answer');
@@ -204,6 +206,26 @@ export const setupCallSocket = (io, socket) => {
 
     const peerSocketId = userId === session.callerId ? session.calleeSocketId : session.callerSocketId;
     io.to(peerSocketId).emit('call:signal', { fromUserId: userId, signalData });
+  });
+
+  socket.on('call:ice-servers', async (payload, respond) => {
+    if (typeof respond !== 'function') return;
+    const { toUserId, conversationId } = payload ?? {};
+    const session = getSessionWithPeer(toUserId);
+    if (!session || session.conversationId !== conversationId) {
+      respond({ ok: false });
+      return;
+    }
+
+    if (!session.iceServersByUser.has(userId)) {
+      session.iceServersByUser.set(userId, generateIceServers().catch(() => {
+        console.warn('Không thể cấp thông tin TURN cho cuộc gọi');
+        return null;
+      }));
+    }
+    const iceServers = await session.iceServersByUser.get(userId);
+    if (!socket.connected) return;
+    respond(iceServers && getSessionWithPeer(toUserId) === session ? { ok: true, iceServers } : { ok: false });
   });
 
   socket.on('call:end', async (payload) => {

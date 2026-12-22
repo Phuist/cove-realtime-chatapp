@@ -9,6 +9,8 @@ const envSchema = z.object({
   SWAGGER_ENABLED: z.enum(["true", "false"]).transform((value) => value === "true").optional(),
   MONGODB_URI: z.string().default("mongodb://localhost:27017/whatsapp-clone"),
   REDIS_URL: z.url({ protocol: /^rediss?$/ }).optional(),
+  TURN_KEY_ID: z.string().trim().min(1).optional(),
+  TURN_KEY_API_TOKEN: z.string().trim().min(1).optional(),
   CLIENT_URL: z.string().default("http://localhost:5173"),
   ACCESS_TOKEN_SECRET: z.string().min(32),
   ACCESS_TOKEN_EXPIRES_IN: z.string().default("15m"),
@@ -17,6 +19,9 @@ const envSchema = z.object({
   SUPABASE_URL: z.url({ protocol: /^https$/ }).optional(),
   SUPABASE_SECRET_KEY: z.string().regex(/^sb_secret_.+/).optional(),
   SUPABASE_STORAGE_BUCKET: z.string().min(1).default("cove-media"),
+}).refine((config) => Boolean(config.TURN_KEY_ID) === Boolean(config.TURN_KEY_API_TOKEN), {
+  path: ["TURN_KEY_API_TOKEN"],
+  message: "TURN_KEY_ID and TURN_KEY_API_TOKEN must be configured together",
 }).refine((config) => config.ACCESS_TOKEN_SECRET !== config.REFRESH_TOKEN_SECRET, {
   path: ["REFRESH_TOKEN_SECRET"],
   message: "ACCESS_TOKEN_SECRET and REFRESH_TOKEN_SECRET must be different",
