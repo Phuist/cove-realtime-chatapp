@@ -55,7 +55,7 @@ if (env.SWAGGER_ENABLED ?? (process.env.NODE_ENV !== 'production')) {
 if (env.FRONTEND_DIST_DIR) {
   const frontendDirectory = path.resolve(env.FRONTEND_DIST_DIR);
   app.use(express.static(frontendDirectory));
-  app.get(['/', '/login', '/register', '/chat', '/chat/:conversationId'], (_req, res) => {
+  app.get(['/', '/login', '/register', '/auth/complete', '/chat', '/chat/:conversationId'], (_req, res) => {
     res.sendFile(path.join(frontendDirectory, 'index.html'));
   });
 }

@@ -27,7 +27,7 @@ export const generateTokens = (userId) => {
   return { accessToken, refreshToken };
 };
 
-export const registerUser = async ({ familyName, givenName, email, username, password }) => {
+export const registerUser = async ({ familyName, givenName, email, username, password, githubId }) => {
   const name = getProfileName({ familyName, givenName });
   const existingUser = await User.findOne({
     $or: [{ username }, { email }],
@@ -40,10 +40,11 @@ export const registerUser = async ({ familyName, givenName, email, username, pas
   }
 
   try {
-    return await User.create({ ...name, email, username, password });
+    return await User.create({ ...name, email, username, password, githubId });
   } catch (error) {
     if (error?.code === 11000 && error.keyPattern?.username) throw usernameTaken();
     if (error?.code === 11000 && error.keyPattern?.email) throw emailTaken();
+    if (error?.code === 11000 && error.keyPattern?.githubId) throw new ApiError(409, 'GitHub này đã được liên kết');
     throw error;
   }
 };
@@ -53,7 +54,10 @@ export const loginUser = async ({ email, password }) => {
   if (!user || !(await user.comparePassword(password))) {
     throw new ApiError(401, 'Sai email hoặc mật khẩu');
   }
+  return createUserSession(user);
+};
 
+export const createUserSession = async (user) => {
   const { accessToken, refreshToken } = generateTokens(user._id.toString());
 
   // Save refresh token to user document in DB

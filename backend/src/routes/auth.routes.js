@@ -1,8 +1,25 @@
 import { Router } from 'express';
 import { register, login, refresh, logout, getMe, checkUsernameAvailability } from '../controllers/auth.controller.js';
 import { protectRoute } from '../middlewares/auth.middleware.js';
+import {
+  completeGithubProfile, githubCallback, readGithubProfile, startGithubLink, startGithubLogin,
+} from '../controllers/github.controller.js';
 
 const router = Router();
+
+router.use((_, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+});
+router.use('/github', (_, res, next) => {
+  res.set('Referrer-Policy', 'no-referrer');
+  next();
+});
+router.get('/github', startGithubLogin);
+router.get('/github/callback', githubCallback);
+router.get('/github/profile', readGithubProfile);
+router.post('/github/complete', completeGithubProfile);
+router.post('/github/link', protectRoute, startGithubLink);
 
 router.get('/username-availability', checkUsernameAvailability);
 

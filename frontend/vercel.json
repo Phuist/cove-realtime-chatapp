@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/api/auth/:path*", "destination": "https://cove-realtime-chatapp-backend.onrender.com/api/auth/:path*" },
+    { "source": "/login", "destination": "/index.html" },
+    { "source": "/register", "destination": "/index.html" },
+    { "source": "/auth/complete", "destination": "/index.html" },
+    { "source": "/chat/:path*", "destination": "/index.html" }
+  ]
+}
