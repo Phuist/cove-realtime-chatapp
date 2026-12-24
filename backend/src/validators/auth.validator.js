@@ -17,3 +17,5 @@ export const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email('Email không hợp lệ'),
   password: z.string().min(1, 'Mật khẩu là bắt buộc'),
 });
+
+export const githubProfileSchema = registerSchema.pick({ familyName: true, givenName: true, username: true });

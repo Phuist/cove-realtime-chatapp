@@ -13,6 +13,7 @@ export interface User {
   givenName?: string;
   email?: string;
   avatar?: string;
+  githubLinked?: boolean;
   isOnline?: boolean;
   lastSeenAt?: string;
 }
