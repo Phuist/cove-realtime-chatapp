@@ -2,8 +2,11 @@ import axios, { type InternalAxiosRequestConfig } from 'axios';
 import { useAuthStore } from '../store/authStore';
 
 const API_URL = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:5000/api' : '/api');
+export const AUTH_API_URL = (import.meta.env.VITE_AUTH_API_URL || (import.meta.env.DEV ? API_URL : '/api')).replace(/\/$/, '');
 type SessionRequest = InternalAxiosRequestConfig & { sessionVersion?: number; _retry?: boolean };
-const publicAuthUrls = new Set(['/auth/login', '/auth/register', '/auth/refresh', '/auth/username-availability']);
+const publicAuthUrls = new Set([
+  '/auth/login', '/auth/register', '/auth/refresh', '/auth/username-availability', '/auth/github/profile', '/auth/github/complete',
+]);
 
 export const api = axios.create({
   baseURL: API_URL,
@@ -18,6 +21,7 @@ api.interceptors.request.use(
   (config) => {
     const { accessToken, sessionVersion } = useAuthStore.getState();
     const request = config as SessionRequest;
+    if (request.url?.startsWith('/auth/')) request.baseURL = AUTH_API_URL;
     request.sessionVersion ??= sessionVersion;
     if (request.sessionVersion !== sessionVersion) throw new axios.CanceledError();
     if (accessToken && !publicAuthUrls.has(config.url ?? '')) {
@@ -71,7 +75,7 @@ api.interceptors.response.use(
 
       try {
         const { data } = await axios.post(
-          `${API_URL}/auth/refresh`,
+          `${AUTH_API_URL}/auth/refresh`,
           {},
           { withCredentials: true }
         );

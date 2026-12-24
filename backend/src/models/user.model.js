@@ -13,9 +13,10 @@ const userSchema = new mongoose.Schema(
     },
     password: {
       type: String,
-      required: [true, 'Mật khẩu là bắt buộc'],
+      required: [function () { return !this.githubId; }, 'Mật khẩu là bắt buộc'],
       minlength: [8, 'Mật khẩu tối thiểu 8 ký tự'],
     },
+    githubId: { type: String, unique: true, sparse: true },
     email: {
       type: String,
       required: [true, 'Email là bắt buộc'],
@@ -54,7 +55,7 @@ const userSchema = new mongoose.Schema(
 );
 
 userSchema.pre('save', async function () {
-  if (!this.isModified('password')) return;
+  if (!this.isModified('password') || !this.password) return;
 
   const salt = await bcrypt.genSalt(10);
   this.password = await bcrypt.hash(this.password, salt);
@@ -62,13 +63,15 @@ userSchema.pre('save', async function () {
 
 // Method: Compare plain password with hashed password in DB
 userSchema.methods.comparePassword = async function (candidatePassword) {
-  return bcrypt.compare(candidatePassword, this.password);
+  return Boolean(this.password) && bcrypt.compare(candidatePassword, this.password);
 };
 
 // Transform toJSON to hide sensitive fields
 userSchema.set('toJSON', {
   transform: (doc, ret) => {
     delete ret.password;
+    ret.githubLinked = Boolean(ret.githubId);
+    delete ret.githubId;
     delete ret.refreshTokens;
     delete ret.__v;
     return ret;

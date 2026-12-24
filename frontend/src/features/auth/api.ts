@@ -60,3 +60,20 @@ export const getMeApi = async () => {
   const response = await api.get<{ data: { user: User } }>('/auth/me');
   return response.data;
 };
+
+export type GithubProfile = Pick<RegisterPayload, 'email' | 'familyName' | 'givenName'>;
+
+export const githubProfileApi = async (signal: AbortSignal) => {
+  const response = await api.get<{ data: GithubProfile }>('/auth/github/profile', { signal });
+  return response.data.data;
+};
+
+export const completeGithubProfileApi = async (profile: Pick<RegisterPayload, 'familyName' | 'givenName' | 'username'>) => {
+  const response = await api.post<{ data: { accessToken: string; user: User } }>('/auth/github/complete', profile);
+  return response.data.data;
+};
+
+export const startGithubLinkApi = async (password: string) => {
+  const response = await api.post<{ data: { url: string } }>('/auth/github/link', { password });
+  return response.data.data.url;
+};

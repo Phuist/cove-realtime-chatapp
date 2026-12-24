@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -9,13 +9,11 @@ import { toast } from 'sonner';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
-import { checkUsernameAvailabilityApi, registerApi } from '../features/auth/api';
+import { registerApi } from '../features/auth/api';
+import { GithubLoginButton } from '../features/auth/GithubLoginButton';
+import { useUsernameAvailability, usernameSchema } from '../features/auth/useUsernameAvailability';
 
 const minimumPasswordLength = 8;
-const usernameSchema = z.string()
-  .min(3, 'Tên tài khoản cần ít nhất 3 ký tự')
-  .max(30, 'Tên tài khoản tối đa 30 ký tự')
-  .regex(/^[a-z0-9_.]+$/, 'Chỉ dùng chữ thường không dấu, số, dấu gạch dưới (_) hoặc dấu chấm (.)');
 
 const registerSchema = z.object({
   familyName: z.string().trim().min(1, 'Nhập họ của bạn'),
@@ -26,55 +24,20 @@ const registerSchema = z.object({
 });
 
 type RegisterFormValues = z.infer<typeof registerSchema>;
-type Availability = { input: string; status: 'available' | 'taken' | 'unreachable' };
 
 export const SignUpPage = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [submitError, setSubmitError] = useState('');
-  const [availability, setAvailability] = useState<Availability | null>(null);
   const navigate = useNavigate();
   const { control, register, handleSubmit, formState: { errors, isSubmitting } } = useForm<RegisterFormValues>({
     resolver: zodResolver(registerSchema),
     defaultValues: { familyName: '', givenName: '', username: '', email: '', password: '' },
   });
 
-  const usernameInput = useWatch({ control, name: 'username' });
-  const parsedUsername = usernameSchema.safeParse(usernameInput);
-  const validUsername = parsedUsername.success ? parsedUsername.data : null;
-  const usernameError = errors.username?.message ?? (
-    usernameInput && !parsedUsername.success ? parsedUsername.error.issues[0]?.message : undefined
-  );
-  const availabilityStatus = availability?.input === usernameInput ? availability.status : null;
+  const availability = useUsernameAvailability(useWatch({ control, name: 'username' }));
+  const usernameError = errors.username?.message ?? availability.error;
+  const availabilityStatus = availability.status;
   const usernameTaken = availabilityStatus === 'taken';
-  const usernameStatus = {
-    available: 'Username hợp lệ',
-    taken: 'Username đã tồn tại',
-    unreachable: 'Chưa kiểm tra được',
-  };
-
-  useEffect(() => {
-    if (!validUsername) return;
-
-    const controller = new AbortController();
-    const timer = window.setTimeout(async () => {
-      let status: Availability['status'];
-      try {
-        status = await checkUsernameAvailabilityApi(validUsername, controller.signal) ? 'available' : 'taken';
-      } catch {
-        status = 'unreachable';
-      }
-      if (!controller.signal.aborted) {
-        setAvailability((current) => current?.input === usernameInput && current.status === 'taken'
-          ? current
-          : { input: usernameInput, status });
-      }
-    }, 350);
-
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [usernameInput, validUsername]);
 
   const onSubmit = async (data: RegisterFormValues) => {
     if (usernameTaken) return;
@@ -86,7 +49,7 @@ export const SignUpPage = () => {
     } catch (error) {
       const response = isAxiosError<{ message?: string; errors?: { field?: string }[] }>(error) ? error.response : undefined;
       if (response?.status === 409 && response.data.errors?.some(({ field }) => field === 'username')) {
-        setAvailability({ input: usernameInput, status: 'taken' });
+        availability.markTaken();
         return;
       }
       const detail = response?.data?.message;
@@ -104,6 +67,7 @@ export const SignUpPage = () => {
         <p className="text-sm text-muted-foreground">Bắt đầu trò chuyện trên Cove.</p>
       </div>
 
+      <GithubLoginButton from="register" />
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-2.5 sm:space-y-3" noValidate>
         <div className="grid grid-cols-2 items-start gap-2.5">
           <div className="min-w-0 space-y-1">
@@ -127,7 +91,7 @@ export const SignUpPage = () => {
             <Label htmlFor="register-username">Username</Label>
             <span id="register-username-status" aria-live="polite"
               className={`text-xs ${usernameTaken ? 'text-destructive' : availabilityStatus === 'available' ? 'text-success' : 'text-muted-foreground'}`}>
-              {validUsername && !usernameError && (availabilityStatus ? usernameStatus[availabilityStatus] : 'Đang kiểm tra…')}
+              {!usernameError && availability.message}
             </span>
           </div>
           <div className="relative">
@@ -136,7 +100,7 @@ export const SignUpPage = () => {
               readOnly={isSubmitting} className="pl-10" placeholder="minh.anh_23"
               aria-invalid={Boolean(usernameError) || usernameTaken}
               aria-describedby={usernameError ? 'register-username-error' : 'register-username-status'}
-              {...register('username', { onChange: () => setAvailability(null) })} />
+              {...register('username', { onChange: availability.clear })} />
           </div>
           {usernameError && <p id="register-username-error" className="text-xs text-destructive">{usernameError}</p>}
         </div>
