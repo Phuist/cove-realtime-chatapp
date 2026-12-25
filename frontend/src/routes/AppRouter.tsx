@@ -5,8 +5,8 @@ import { ProtectedRoute } from './ProtectedRoute';
 import { SignInPage } from '../pages/SignInPage';
 import { SignUpPage } from '../pages/SignUpPage';
 import { ChatAppPage } from '../pages/ChatAppPage';
-import { GithubCompletePage } from '../pages/GithubCompletePage';
-import { GithubNotice } from '../features/auth/GithubNotice';
+import { OAuthCompletePage } from '../pages/OAuthCompletePage';
+import { OAuthNotice } from '../features/auth/OAuthNotice';
 import { useAuthStore } from '../store/authStore';
 import { refreshApi } from '../features/auth/api';
 import { connectSocket } from '../lib/socket';
@@ -41,13 +41,13 @@ export const AppRouter = () => {
 
   return (
     <BrowserRouter>
-      <GithubNotice />
+      <OAuthNotice />
       <Routes>
         {/* Public Auth Routes */}
         <Route element={<AuthLayout />}>
           <Route path="/login" element={<SignInPage />} />
           <Route path="/register" element={<SignUpPage />} />
-          <Route path="/auth/complete" element={<GithubCompletePage />} />
+          <Route path="/auth/complete" element={<OAuthCompletePage />} />
         </Route>
 
         {/* Protected App Routes */}

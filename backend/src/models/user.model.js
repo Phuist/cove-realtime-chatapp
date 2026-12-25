@@ -13,10 +13,11 @@ const userSchema = new mongoose.Schema(
     },
     password: {
       type: String,
-      required: [function () { return !this.githubId; }, 'Mật khẩu là bắt buộc'],
+      required: [function () { return !this.githubId && !this.googleId; }, 'Mật khẩu là bắt buộc'],
       minlength: [8, 'Mật khẩu tối thiểu 8 ký tự'],
     },
     githubId: { type: String, unique: true, sparse: true },
+    googleId: { type: String, unique: true, sparse: true },
     email: {
       type: String,
       required: [true, 'Email là bắt buộc'],
@@ -69,9 +70,12 @@ userSchema.methods.comparePassword = async function (candidatePassword) {
 // Transform toJSON to hide sensitive fields
 userSchema.set('toJSON', {
   transform: (doc, ret) => {
+    if (doc.isSelected('password')) ret.hasPassword = Boolean(ret.password);
     delete ret.password;
     ret.githubLinked = Boolean(ret.githubId);
+    ret.googleLinked = Boolean(ret.googleId);
     delete ret.githubId;
+    delete ret.googleId;
     delete ret.refreshTokens;
     delete ret.__v;
     return ret;

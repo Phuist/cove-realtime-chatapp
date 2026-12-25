@@ -10,7 +10,7 @@ import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { useAuthStore } from '../store/authStore';
 import { loginApi } from '../features/auth/api';
-import { GithubLoginButton } from '../features/auth/GithubLoginButton';
+import { OAuthButtons } from '../features/auth/OAuthButtons';
 import { connectSocket } from '../lib/socket';
 import { toast } from 'sonner';
 
@@ -66,7 +66,7 @@ export const SignInPage = () => {
         <p className="text-sm leading-relaxed text-muted-foreground">Đăng nhập để tiếp tục cuộc trò chuyện trên Cove.</p>
       </div>
 
-      <GithubLoginButton from="login" />
+      <OAuthButtons from="login" />
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
         <div className="space-y-1.5">
           <Label htmlFor="login-email">Email</Label>

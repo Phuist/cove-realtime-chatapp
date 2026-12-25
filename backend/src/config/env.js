@@ -15,6 +15,9 @@ const envSchema = z.object({
   GITHUB_CLIENT_ID: z.string().trim().min(1).optional(),
   GITHUB_CLIENT_SECRET: z.string().trim().min(1).optional(),
   GITHUB_REDIRECT_URI: z.url({ protocol: /^https?$/ }).optional(),
+  GOOGLE_CLIENT_ID: z.string().trim().min(1).optional(),
+  GOOGLE_CLIENT_SECRET: z.string().trim().min(1).optional(),
+  GOOGLE_REDIRECT_URI: z.url({ protocol: /^https?$/ }).optional(),
   ACCESS_TOKEN_SECRET: z.string().min(32),
   ACCESS_TOKEN_EXPIRES_IN: z.string().default("15m"),
   REFRESH_TOKEN_SECRET: z.string().min(32),
@@ -22,6 +25,9 @@ const envSchema = z.object({
   SUPABASE_URL: z.url({ protocol: /^https$/ }).optional(),
   SUPABASE_SECRET_KEY: z.string().regex(/^sb_secret_.+/).optional(),
   SUPABASE_STORAGE_BUCKET: z.string().min(1).default("cove-media"),
+}).refine((config) => Boolean(config.GOOGLE_CLIENT_ID) === Boolean(config.GOOGLE_CLIENT_SECRET), {
+  path: ["GOOGLE_CLIENT_SECRET"],
+  message: "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be configured together",
 }).refine((config) => Boolean(config.GITHUB_CLIENT_ID) === Boolean(config.GITHUB_CLIENT_SECRET), {
   path: ["GITHUB_CLIENT_SECRET"],
   message: "GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET must be configured together",

@@ -5,7 +5,8 @@ const API_URL = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://l
 export const AUTH_API_URL = (import.meta.env.VITE_AUTH_API_URL || (import.meta.env.DEV ? API_URL : '/api')).replace(/\/$/, '');
 type SessionRequest = InternalAxiosRequestConfig & { sessionVersion?: number; _retry?: boolean };
 const publicAuthUrls = new Set([
-  '/auth/login', '/auth/register', '/auth/refresh', '/auth/username-availability', '/auth/github/profile', '/auth/github/complete',
+  '/auth/login', '/auth/register', '/auth/refresh', '/auth/username-availability',
+  '/auth/github/profile', '/auth/github/complete', '/auth/google/profile', '/auth/google/complete',
 ]);
 
 export const api = axios.create({

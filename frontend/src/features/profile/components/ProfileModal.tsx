@@ -10,7 +10,7 @@ import { UserAvatar } from '../../../components/shared/UserAvatar';
 import { Button } from '../../../components/ui/button';
 import { Input } from '../../../components/ui/input';
 import { Label } from '../../../components/ui/label';
-import { startGithubLinkApi } from '../../auth/api';
+import { oauthLabels, startOAuthLinkApi, type OAuthProvider } from '../../auth/api';
 
 interface ProfileModalProps {
   isOpen: boolean;
@@ -37,7 +37,12 @@ function ProfileEditor({ user, onClose }: { user: User; onClose: () => void }) {
   const [isSaving, setIsSaving] = useState(false);
   const [linkPassword, setLinkPassword] = useState('');
   const [linkError, setLinkError] = useState('');
-  const [isLinking, setIsLinking] = useState(false);
+  const [isLinking, setIsLinking] = useState<OAuthProvider | null>(null);
+  const providers = [
+    { name: 'google', linked: user.googleLinked },
+    { name: 'github', linked: user.githubLinked },
+  ] as const;
+  const canLink = user.hasPassword !== false && providers.some(({ linked }) => !linked);
   const previewUrl = pendingImage?.preview ?? avatar;
   const family = familyName.trim();
   const given = givenName.trim();
@@ -92,16 +97,16 @@ function ProfileEditor({ user, onClose }: { user: User; onClose: () => void }) {
     }
   };
 
-  const linkGithub = async () => {
+  const linkAccount = async (provider: OAuthProvider) => {
     if (!linkPassword || isSaving || isLinking) return;
     setLinkError('');
-    setIsLinking(true);
+    setIsLinking(provider);
     try {
-      window.location.assign(await startGithubLinkApi(linkPassword));
+      window.location.assign(await startOAuthLinkApi(provider, linkPassword));
     } catch (error) {
       const message = isAxiosError<{ message: string }>(error) ? error.response?.data?.message : undefined;
-      setLinkError(message || 'Không thể bắt đầu liên kết GitHub.');
-      setIsLinking(false);
+      setLinkError(message || `Không thể bắt đầu liên kết ${oauthLabels[provider]}.`);
+      setIsLinking(null);
     }
   };
 
@@ -114,7 +119,7 @@ function ProfileEditor({ user, onClose }: { user: User; onClose: () => void }) {
           <header className="flex shrink-0 items-center justify-between gap-4 px-5 pt-4 pb-2 sm:px-6">
             <Dialog.Title className="text-xl font-semibold tracking-tight">Hồ sơ cá nhân</Dialog.Title>
             <Dialog.Close asChild>
-              <Button type="button" variant="ghost" size="icon" aria-label="Đóng hồ sơ" disabled={isSaving || isLinking}>
+              <Button type="button" variant="ghost" size="icon" aria-label="Đóng hồ sơ" disabled={isSaving || Boolean(isLinking)}>
                 <X aria-hidden="true" />
               </Button>
             </Dialog.Close>
@@ -172,32 +177,39 @@ function ProfileEditor({ user, onClose }: { user: User; onClose: () => void }) {
                   </div>
                 </div>
               </section>
-              <section aria-labelledby="profile-github" className="space-y-3 rounded-xl border border-border p-4">
-                <h2 id="profile-github" className="text-sm font-semibold">Liên kết GitHub</h2>
-                {user.githubLinked ? <p className="text-sm text-success">Đã liên kết</p> : (
-                  <>
-                    <Label htmlFor="profile-github-password">Xác nhận mật khẩu Cove</Label>
-                    <Input id="profile-github-password" type="password" autoComplete="current-password"
-                      value={linkPassword} disabled={isSaving || isLinking} aria-invalid={Boolean(linkError)}
-                      onChange={(event) => setLinkPassword(event.target.value)} onKeyDown={(event) => {
-                        if (event.key === 'Enter') { event.preventDefault(); void linkGithub(); }
-                      }} />
+              <section aria-labelledby="profile-oauth" className="space-y-3 rounded-xl border border-border p-4">
+                <h2 id="profile-oauth" className="text-sm font-semibold">Liên kết tài khoản</h2>
+                {canLink && (
+                  <div className="space-y-2">
+                    <Label htmlFor="profile-oauth-password">Xác nhận mật khẩu Cove</Label>
+                    <Input id="profile-oauth-password" type="password" autoComplete="current-password"
+                      value={linkPassword} disabled={isSaving || Boolean(isLinking)} aria-invalid={Boolean(linkError)}
+                      onChange={(event) => { setLinkPassword(event.target.value); setLinkError(''); }}
+                      onKeyDown={(event) => { if (event.key === 'Enter') event.preventDefault(); }} />
                     {linkError && <p role="alert" className="text-sm text-destructive">{linkError}</p>}
-                    <Button type="button" variant="outline" disabled={!linkPassword || isSaving || isLinking} onClick={linkGithub}>
-                      {isLinking ? 'Đang mở GitHub…' : 'Liên kết GitHub'}
-                    </Button>
-                  </>
+                  </div>
                 )}
+                {providers.map(({ name, linked }) => linked || canLink ? (
+                  <div key={name} className="flex items-center justify-between gap-3 text-sm">
+                    <span>{oauthLabels[name]}</span>
+                    {linked ? <span className="text-success">Đã liên kết</span> : (
+                      <Button type="button" variant="outline" aria-label={`Liên kết ${oauthLabels[name]}`}
+                        disabled={!linkPassword || isSaving || Boolean(isLinking)} onClick={() => void linkAccount(name)}>
+                        {isLinking === name ? 'Đang mở…' : 'Liên kết'}
+                      </Button>
+                    )}
+                  </div>
+                ) : null)}
               </section>
             </div>
 
             <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-border px-5 py-3 sm:px-6">
-              <Button type="submit" disabled={isSaving || isLinking || !hasChanges || !given}>
+              <Button type="submit" disabled={isSaving || Boolean(isLinking) || !hasChanges || !given}>
                 {isSaving && <Loader2 className="animate-spin" aria-hidden="true" />}
                 {isSaving ? 'Đang lưu…' : 'Lưu thay đổi'}
               </Button>
               <Dialog.Close asChild>
-                <Button type="button" variant="ghost" disabled={isSaving || isLinking}>Hủy</Button>
+                <Button type="button" variant="ghost" disabled={isSaving || Boolean(isLinking)}>Hủy</Button>
               </Dialog.Close>
             </footer>
           </form>

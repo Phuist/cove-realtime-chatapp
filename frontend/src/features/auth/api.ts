@@ -61,19 +61,21 @@ export const getMeApi = async () => {
   return response.data;
 };
 
-export type GithubProfile = Pick<RegisterPayload, 'email' | 'familyName' | 'givenName'>;
+export type OAuthProvider = 'google' | 'github';
+export const oauthLabels = { google: 'Google', github: 'GitHub' } as const;
+export type OAuthProfile = Pick<RegisterPayload, 'email' | 'familyName' | 'givenName'>;
 
-export const githubProfileApi = async (signal: AbortSignal) => {
-  const response = await api.get<{ data: GithubProfile }>('/auth/github/profile', { signal });
+export const oauthProfileApi = async (provider: OAuthProvider, signal: AbortSignal) => {
+  const response = await api.get<{ data: OAuthProfile }>(`/auth/${provider}/profile`, { signal });
   return response.data.data;
 };
 
-export const completeGithubProfileApi = async (profile: Pick<RegisterPayload, 'familyName' | 'givenName' | 'username'>) => {
-  const response = await api.post<{ data: { accessToken: string; user: User } }>('/auth/github/complete', profile);
+export const completeOAuthProfileApi = async (provider: OAuthProvider, profile: Pick<RegisterPayload, 'familyName' | 'givenName' | 'username'>) => {
+  const response = await api.post<{ data: { accessToken: string; user: User } }>(`/auth/${provider}/complete`, profile);
   return response.data.data;
 };
 
-export const startGithubLinkApi = async (password: string) => {
-  const response = await api.post<{ data: { url: string } }>('/auth/github/link', { password });
+export const startOAuthLinkApi = async (provider: OAuthProvider, password: string) => {
+  const response = await api.post<{ data: { url: string } }>(`/auth/${provider}/link`, { password });
   return response.data.data.url;
 };

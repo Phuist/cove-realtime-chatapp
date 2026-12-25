@@ -27,7 +27,7 @@ export const generateTokens = (userId) => {
   return { accessToken, refreshToken };
 };
 
-export const registerUser = async ({ familyName, givenName, email, username, password, githubId }) => {
+export const registerUser = async ({ familyName, givenName, email, username, password, githubId, googleId }) => {
   const name = getProfileName({ familyName, givenName });
   const existingUser = await User.findOne({
     $or: [{ username }, { email }],
@@ -40,11 +40,12 @@ export const registerUser = async ({ familyName, givenName, email, username, pas
   }
 
   try {
-    return await User.create({ ...name, email, username, password, githubId });
+    return await User.create({ ...name, email, username, password, githubId, googleId });
   } catch (error) {
     if (error?.code === 11000 && error.keyPattern?.username) throw usernameTaken();
     if (error?.code === 11000 && error.keyPattern?.email) throw emailTaken();
     if (error?.code === 11000 && error.keyPattern?.githubId) throw new ApiError(409, 'GitHub này đã được liên kết');
+    if (error?.code === 11000 && error.keyPattern?.googleId) throw new ApiError(409, 'Google này đã được liên kết');
     throw error;
   }
 };

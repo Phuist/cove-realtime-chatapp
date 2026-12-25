@@ -1,9 +1,8 @@
 import { Router } from 'express';
 import { register, login, refresh, logout, getMe, checkUsernameAvailability } from '../controllers/auth.controller.js';
 import { protectRoute } from '../middlewares/auth.middleware.js';
-import {
-  completeGithubProfile, githubCallback, readGithubProfile, startGithubLink, startGithubLogin,
-} from '../controllers/github.controller.js';
+import { createOAuthController } from '../controllers/oauth.controller.js';
+import { oauthProviders } from '../services/oauth.service.js';
 
 const router = Router();
 
@@ -11,15 +10,19 @@ router.use((_, res, next) => {
   res.set('Cache-Control', 'no-store');
   next();
 });
-router.use('/github', (_, res, next) => {
-  res.set('Referrer-Policy', 'no-referrer');
-  next();
-});
-router.get('/github', startGithubLogin);
-router.get('/github/callback', githubCallback);
-router.get('/github/profile', readGithubProfile);
-router.post('/github/complete', completeGithubProfile);
-router.post('/github/link', protectRoute, startGithubLink);
+for (const provider of Object.keys(oauthProviders)) {
+  const path = `/${provider}`;
+  const oauth = createOAuthController(provider);
+  router.use(path, (_, res, next) => {
+    res.set('Referrer-Policy', 'no-referrer');
+    next();
+  });
+  router.get(path, oauth.startLogin);
+  router.get(`${path}/callback`, oauth.callback);
+  router.get(`${path}/profile`, oauth.readProfile);
+  router.post(`${path}/complete`, oauth.completeProfile);
+  router.post(`${path}/link`, protectRoute, oauth.startLink);
+}
 
 router.get('/username-availability', checkUsernameAvailability);
 

@@ -10,7 +10,7 @@ import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { registerApi } from '../features/auth/api';
-import { GithubLoginButton } from '../features/auth/GithubLoginButton';
+import { OAuthButtons } from '../features/auth/OAuthButtons';
 import { useUsernameAvailability, usernameSchema } from '../features/auth/useUsernameAvailability';
 
 const minimumPasswordLength = 8;
@@ -67,7 +67,7 @@ export const SignUpPage = () => {
         <p className="text-sm text-muted-foreground">Bắt đầu trò chuyện trên Cove.</p>
       </div>
 
-      <GithubLoginButton from="register" />
+      <OAuthButtons from="register" />
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-2.5 sm:space-y-3" noValidate>
         <div className="grid grid-cols-2 items-start gap-2.5">
           <div className="min-w-0 space-y-1">
