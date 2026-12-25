@@ -14,6 +14,8 @@ export interface User {
   email?: string;
   avatar?: string;
   githubLinked?: boolean;
+  googleLinked?: boolean;
+  hasPassword?: boolean;
   isOnline?: boolean;
   lastSeenAt?: string;
 }

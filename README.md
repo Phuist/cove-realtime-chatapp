@@ -146,3 +146,15 @@ Build tạo thư mục `frontend/dist/`. Backend chạy bằng `npm start` từ 
 - Tạo GitHub OAuth App và đặt `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` trong `backend/.env` cho local hoặc **Environment** của backend trên Render. Ở production, đặt thêm `GITHUB_REDIRECT_URI` bằng callback production và `CLIENT_URL` bằng origin Vercel. Với local chạy cổng khác, đặt `GITHUB_REDIRECT_URI` bằng callback thực tế. [Tài liệu GitHub OAuth Apps](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app)
 - Vercel dùng `frontend/vercel.json` để chuyển tiếp `/api/auth/*` tới backend Render. Để `VITE_AUTH_API_URL` trống trên Vercel, hoặc đặt `/api` nếu cần ghi đè cấu hình đang có. Người dùng giữ phiên từ lần deploy cũ có thể cần đăng nhập lại một lần.
 - Người đăng ký bằng GitHub cần email chính đã xác minh và tự chọn username Cove. Nếu email đã có trong Cove, đăng nhập bằng mật khẩu rồi chọn **Hồ sơ → Liên kết GitHub**. Email chính của GitHub phải khớp với email Cove khi liên kết.
+
+### Đăng nhập với Google
+
+Tạo OAuth client loại **Web application** trong Google Auth Platform. Với luồng xử lý ở backend, chỉ cần đăng ký các callback bên dưới. [Hướng dẫn Google OAuth](https://developers.google.com/identity/protocols/oauth2/web-server)
+
+| Môi trường | Allowed redirect URI |
+| --- | --- |
+| Local với Vite | `http://localhost:5000/api/auth/google/callback` |
+| Production trên Vercel | `https://<domain-vercel>/api/auth/google/callback` |
+
+- Đặt `GOOGLE_CLIENT_ID` và `GOOGLE_CLIENT_SECRET` trong `backend/.env` hoặc **Environment** trên Render. Ở production, đặt `GOOGLE_REDIRECT_URI` bằng callback HTTPS trên Vercel và `CLIENT_URL` bằng origin Vercel. Callback đi qua rewrite `/api/auth/*` đã có.
+- Người đăng ký qua Google tự chọn username sau khi xác thực. Với tài khoản Cove đã có, đăng nhập bằng mật khẩu rồi vào **Hồ sơ → Liên kết tài khoản** để liên kết Google. Email đã xác minh trên Google phải khớp với email Cove.
