@@ -2,11 +2,13 @@
 
 Cove là ứng dụng web nhắn tin thời gian thực dành cho trò chuyện 1-1 và nhóm. Người dùng có thể tìm bạn bằng username, gửi tin nhắn và tệp đính kèm, hoặc gọi thoại và video ngay trong trình duyệt.
 
+[Mở bản demo Cove](https://cove-realtime-chatapp-frontend.vercel.app) · [Tài liệu Swagger](https://cove-realtime-chatapp-backend.onrender.com/api-docs/)
+
 ## Tính năng
 
-- **Tài khoản và bạn bè** · Đăng ký với họ, tên và username duy nhất, đăng nhập bằng email, chỉnh hồ sơ và ảnh đại diện. Gửi, chấp nhận hoặc từ chối lời mời kết bạn với cập nhật realtime.
+- **Tài khoản và bạn bè** · Đăng nhập bằng email và mật khẩu, Google hoặc GitHub. Người dùng mới tự chọn username duy nhất để bạn bè tìm thấy. Chỉnh hồ sơ, đổi ảnh đại diện và nhận lời mời kết bạn theo thời gian thực.
 - **Hội thoại** · Chat 1-1 và nhóm, quản lý thành viên, gửi văn bản, ảnh và tệp. Hỗ trợ trạng thái đang gõ, đã xem, số tin chưa đọc, phân trang lịch sử, thả cảm xúc, sửa và thu hồi tin nhắn.
-- **Cuộc gọi** · Gọi thoại hoặc video 1-1 qua WebRTC. Cove báo khi người nhận đang ngoại tuyến và ghi cuộc gọi nhỡ nếu chuông reo 30 giây mà chưa được trả lời.
+- **Cuộc gọi** · Gọi thoại hoặc video 1-1 qua WebRTC. Cloudflare TURN cung cấp đường chuyển tiếp khi kết nối trực tiếp gặp trở ngại. Cove báo khi người nhận ngoại tuyến và ghi cuộc gọi nhỡ nếu sau 30 giây chưa có người trả lời.
 - **Giao diện** · Bố cục cho desktop và điện thoại, chế độ sáng/tối và skeleton khi khôi phục phiên hoặc tải dữ liệu chat.
 
 ## Kiến trúc
@@ -18,7 +20,8 @@ Cove là ứng dụng web nhắn tin thời gian thực dành cho trò chuyện 
 | Dữ liệu | MongoDB và Mongoose lưu tài khoản, bạn bè, hội thoại, tin nhắn và thông tin tệp |
 | Trạng thái tạm thời | Redis đếm lượt thử đăng nhập và lưu trạng thái online có thời hạn |
 | Tệp đính kèm | Backend nhận tệp qua Multer và lưu vào bucket Supabase Storage riêng tư. Giới hạn 25 MiB mỗi tệp |
-| Xác thực | JWT access token cho API và Socket.IO. Refresh token dùng cookie `HttpOnly` để khôi phục phiên |
+| Xác thực | OAuth với Google và GitHub, JWT access token cho API và Socket.IO, cookie refresh `HttpOnly` để khôi phục phiên |
+| Triển khai | Frontend trên Vercel, backend trên Render, dữ liệu trên MongoDB Atlas, Redis trên Upstash và tệp trên Supabase Storage |
 
 Mã giao diện nằm trong [`frontend/`](frontend/). REST API, dịch vụ và socket handlers nằm trong [`backend/`](backend/). File [`compose.yaml`](compose.yaml) chạy Cove cùng MongoDB và Redis trên máy local.
 
@@ -51,7 +54,7 @@ SUPABASE_STORAGE_BUCKET=cove-media
 
 ### Phát triển bằng npm
 
-Cần Node.js 22.13 trở lên trong dòng 22 hoặc Node.js 24, npm và một MongoDB có thể truy cập từ máy. Có thể chạy riêng Redis bằng `docker compose up -d redis`. Dừng dịch vụ `app` của Compose trước nếu backend npm dùng cùng cổng 5000.
+Cần Node.js 24, npm và một MongoDB có thể truy cập từ máy. Có thể chạy riêng Redis bằng `docker compose up -d redis`. Dừng dịch vụ `app` của Compose trước nếu backend npm dùng cùng cổng 5000.
 
 Tạo file `backend/.env` theo mẫu sau rồi thay các giá trị minh họa trước khi chạy:
 
@@ -123,12 +126,14 @@ npm run lint
 npm run build
 ~~~
 
-Build tạo thư mục `frontend/dist/`. Backend chạy bằng `npm start` từ thư mục `backend/`.
+| Dịch vụ | Nhánh | Root Directory | Lệnh | Kiểm tra |
+| --- | --- | --- | --- | --- |
+| Render | `main` | `backend` | `npm ci`, sau đó `npm start` | `/api/health` |
+| Vercel | `main` | `frontend` | `npm ci`, sau đó `npm run build` | Output `dist` |
 
-- Khi deploy từ GitHub, chọn nhánh `main`. Đặt `VITE_API_URL` và `VITE_SOCKET_URL` theo địa chỉ backend khi build frontend. Đặt `CLIENT_URL` của backend thành origin thực tế của frontend.
-- Cấu hình MongoDB, Redis, Supabase và hai khóa JWT bằng biến môi trường của backend. Kiểm tra đăng nhập và khôi phục phiên sau khi tải lại trang trên URL production.
-- Swagger bật mặc định ở dev. Ở production, đặt `SWAGGER_ENABLED=true` nếu muốn mở trang tài liệu cho bản demo.
-- Dùng HTTPS cho bản deploy để trình duyệt có thể cấp quyền micro và camera. [MDN về quyền truy cập thiết bị](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia)
+- Trên **Render**, đặt `NODE_ENV=production` và `CLIENT_URL` bằng origin của frontend, hiện là `https://cove-realtime-chatapp-frontend.vercel.app`. Cấu hình `MONGODB_URI`, `REDIS_URL`, hai khóa JWT và các biến Supabase trong **Environment**. Bật `SWAGGER_ENABLED=true` để công khai tài liệu Swagger ở `/api-docs/`. Giao diện Swagger chỉ dùng để xem tài liệu.
+- Trên **Vercel**, đặt `VITE_API_URL` là `https://cove-realtime-chatapp-backend.onrender.com/api` và `VITE_SOCKET_URL` là `https://cove-realtime-chatapp-backend.onrender.com`. Các request `/api/auth/*` đi qua rewrite trong [`frontend/vercel.json`](frontend/vercel.json) để đăng nhập và khôi phục phiên dùng chung origin với giao diện. Production mặc định dùng `VITE_AUTH_API_URL=/api`.
+- Dùng HTTPS để trình duyệt có thể cấp quyền micro và camera. Sau khi cả hai dịch vụ deploy, thử đăng nhập rồi tải lại `/chat` để xác nhận phiên vẫn được khôi phục. [MDN về quyền truy cập thiết bị](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia)
 
 ### Cấu hình TURN cho cuộc gọi khác mạng
 
@@ -136,25 +141,15 @@ Build tạo thư mục `frontend/dist/`. Backend chạy bằng `npm start` từ 
 2. Backend cấp thông tin TURN dùng trong một giờ cho từng người tham gia cuộc gọi qua Socket.IO. Giữ khóa Cloudflare ở backend. Mặc định WebRTC có thể dùng kết nối trực tiếp hoặc relay. Khi chưa cấu hình TURN hoặc dịch vụ tạm thời không phản hồi, Cove thử kết nối trực tiếp bằng STUN.
 3. Để kiểm thử riêng đường relay, đặt `VITE_WEBRTC_RELAY_ONLY=true` cho bản build thử nghiệm và mở cùng bản đó trên cả hai thiết bị. Nếu dùng Vercel Preview, dùng URL preview ổn định được backend thử nghiệm cho phép trong `CLIENT_URL`. Thử gọi thoại hai chiều giữa máy tính dùng Wi‑Fi và điện thoại dùng 4G, sau đó thử gọi video. Bỏ biến này khỏi bản production để WebRTC tự chọn đường truyền.
 
-### Đăng nhập với GitHub
+### Đăng nhập với Google và GitHub
 
-| Môi trường | Homepage URL | Authorization callback URL |
-| --- | --- | --- |
-| Local với Vite | `http://localhost:5173` | `http://localhost:5000/api/auth/github/callback` |
-| Production trên Vercel | `https://<domain-vercel>` | `https://<domain-vercel>/api/auth/github/callback` |
+Tạo OAuth client loại **Web application** trên Google Cloud hoặc **OAuth App** trên GitHub. Với GitHub, **Homepage URL** là URL mở giao diện Cove. Với Google, luồng qua backend chỉ cần khai báo **Allowed redirect URIs**. [Tài liệu Google OAuth](https://developers.google.com/identity/protocols/oauth2/web-server) · [Tài liệu GitHub OAuth Apps](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app)
 
-- Tạo GitHub OAuth App và đặt `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` trong `backend/.env` cho local hoặc **Environment** của backend trên Render. Ở production, đặt thêm `GITHUB_REDIRECT_URI` bằng callback production và `CLIENT_URL` bằng origin Vercel. Với local chạy cổng khác, đặt `GITHUB_REDIRECT_URI` bằng callback thực tế. [Tài liệu GitHub OAuth Apps](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app)
-- Vercel dùng `frontend/vercel.json` để chuyển tiếp `/api/auth/*` tới backend Render. Để `VITE_AUTH_API_URL` trống trên Vercel, hoặc đặt `/api` nếu cần ghi đè cấu hình đang có. Người dùng giữ phiên từ lần deploy cũ có thể cần đăng nhập lại một lần.
-- Người đăng ký bằng GitHub cần email chính đã xác minh và tự chọn username Cove. Nếu email đã có trong Cove, đăng nhập bằng mật khẩu rồi chọn **Hồ sơ → Liên kết GitHub**. Email chính của GitHub phải khớp với email Cove khi liên kết.
+| Nhà cung cấp | Biến môi trường backend | Callback local | Callback production |
+| --- | --- | --- | --- |
+| Google | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | `http://localhost:5000/api/auth/google/callback` | `https://cove-realtime-chatapp-frontend.vercel.app/api/auth/google/callback` |
+| GitHub | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_REDIRECT_URI` | `http://localhost:5000/api/auth/github/callback` | `https://cove-realtime-chatapp-frontend.vercel.app/api/auth/github/callback` |
 
-### Đăng nhập với Google
-
-Tạo OAuth client loại **Web application** trong Google Auth Platform. Với luồng xử lý ở backend, chỉ cần đăng ký các callback bên dưới. [Hướng dẫn Google OAuth](https://developers.google.com/identity/protocols/oauth2/web-server)
-
-| Môi trường | Allowed redirect URI |
-| --- | --- |
-| Local với Vite | `http://localhost:5000/api/auth/google/callback` |
-| Production trên Vercel | `https://<domain-vercel>/api/auth/google/callback` |
-
-- Đặt `GOOGLE_CLIENT_ID` và `GOOGLE_CLIENT_SECRET` trong `backend/.env` hoặc **Environment** trên Render. Ở production, đặt `GOOGLE_REDIRECT_URI` bằng callback HTTPS trên Vercel và `CLIENT_URL` bằng origin Vercel. Callback đi qua rewrite `/api/auth/*` đã có.
-- Người đăng ký qua Google tự chọn username sau khi xác thực. Với tài khoản Cove đã có, đăng nhập bằng mật khẩu rồi vào **Hồ sơ → Liên kết tài khoản** để liên kết Google. Email đã xác minh trên Google phải khớp với email Cove.
+- Với npm local, đặt ID và secret trong `backend/.env`. Với Docker Compose, đặt chúng trong `compose.local.env`. Cove tự dùng callback local nếu backend chạy ở cổng mặc định 5000. Khi đổi cổng truy cập, đặt biến `*_REDIRECT_URI` theo callback thực tế và đăng ký đúng URL đó với nhà cung cấp.
+- Trên Render, đặt cả ba biến của mỗi nhà cung cấp dùng cho production. Giữ client secret trong cấu hình backend.
+- Người dùng mới hoàn tất họ tên và chọn username Cove sau khi xác thực. Nếu email đã có tài khoản Cove, người dùng đăng nhập bằng mật khẩu rồi vào **Hồ sơ → Liên kết tài khoản**. Việc liên kết yêu cầu xác nhận mật khẩu và email đã xác minh khớp với tài khoản Cove.
